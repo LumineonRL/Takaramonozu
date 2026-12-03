@@ -306,11 +306,11 @@ mod tests {
     #[test]
     fn parses_every_card_with_unique_ids() {
         let cards = cards();
-        assert_eq!(cards.len(), 3826);
+        assert_eq!(cards.len(), 3828);
         let mut ids: Vec<u16> = cards.iter().map(|c| c.card_id).collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 3826);
+        assert_eq!(ids.len(), 3828);
     }
 
     /// The parallel arrays are a table, and `level` is only ever its row numbers.

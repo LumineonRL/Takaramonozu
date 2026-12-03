@@ -17,7 +17,7 @@ fn data() -> PathBuf {
 #[test]
 fn check_cards_survive_the_archive() {
     let db = preprocess::cards(&data()).unwrap_or_else(|e| panic!("corpus is valid: {e}"));
-    assert_eq!(db.len(), 3826);
+    assert_eq!(db.len(), 3828);
 
     let path = std::env::temp_dir().join("llsif-corpus-round-trip.rkyv");
     archive::write(&path, &db).expect("write");

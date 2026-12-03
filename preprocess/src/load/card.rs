@@ -157,9 +157,9 @@ mod tests {
     #[test]
     fn check_corpus_builds_with_the_expected_tables() {
         let db = built();
-        assert_eq!(db.len(), 3826);
-        assert_eq!(db.meta.len(), 3826);
-        assert_eq!(db.skills.defs().len(), 2461);
+        assert_eq!(db.len(), 3828);
+        assert_eq!(db.meta.len(), 3828);
+        assert_eq!(db.skills.defs().len(), 2463);
         assert_eq!(db.skill_targets.len(), 13);
         assert_eq!(db.leaders.len(), 313);
         assert_eq!(db.leader_targets.len(), 74);
@@ -207,7 +207,7 @@ mod tests {
         let db = built();
         let promos = db.meta.iter().filter(|m| m.is_promo && !m.is_preidolized_non_promo);
         assert_eq!(promos.clone().count(), 540);
-        assert_eq!(db.meta.iter().filter(|m| m.is_preidolized_non_promo).count(), 1268);
+        assert_eq!(db.meta.iter().filter(|m| m.is_preidolized_non_promo).count(), 1270);
         // The R promos that never expand are exactly the 72 before 2703.
         let r: Vec<_> = promos.filter(|m| m.rarity == Rarity::R).collect();
         assert_eq!(r.iter().filter(|m| m.sis_max == [1, 1]).count(), 72);

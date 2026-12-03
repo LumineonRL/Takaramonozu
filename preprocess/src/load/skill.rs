@@ -146,9 +146,9 @@ mod tests {
     fn check_corpus_folds_to_the_expected_tables() {
         let (table, _, ids) = built();
         assert_eq!(ids.iter().filter(|(_, id)| id.is_none()).count(), 321);
-        // 2460 distinct skills plus the dead slot 0.
-        assert_eq!(table.arena.defs().len(), 2461);
-        assert_eq!(table.arena.trigger_rows(), 2460 * ROWS);
+        // 2462 distinct skills plus the dead slot 0.
+        assert_eq!(table.arena.defs().len(), 2463);
+        assert_eq!(table.arena.trigger_rows(), 2462 * ROWS);
         assert_eq!(table.targets.len(), 13);
     }
 
