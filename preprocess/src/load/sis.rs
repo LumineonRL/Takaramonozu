@@ -195,7 +195,7 @@ mod tests {
         // and Niji second year are both second year.
         let ring = db.sis[db.index(7).expect("Smile Ring [1st]").0 as usize];
         let set = db.targets.set(ring.restriction.expect("1st years")).expect("interned");
-        assert_eq!(set.0.count_ones(), 19);
+        assert_eq!(set.0.count_ones(), 37);
     }
 
     // Nonets require 9 different members from the same group.

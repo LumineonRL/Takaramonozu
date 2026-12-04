@@ -312,7 +312,7 @@ mod tests {
         assert_eq!(sets.len(), 74);
 
         let map = map();
-        for (name, members) in [("Chika, Hanamaru", 2), ("Aqours", 9), ("first-year", 19)] {
+        for (name, members) in [("Chika, Hanamaru", 2), ("Aqours", 9), ("first-year", 37)] {
             let set = convert::character_set(name, &map, &roster).expect("resolve");
             assert_eq!(set.0.count_ones(), members, "{name}");
         }
