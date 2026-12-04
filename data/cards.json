@@ -78314,7 +78314,7 @@
                 "cool": 3820,
                 "hp": 3,
                 "sis_base": 1,
-                "sis_max": 2,
+                "sis_max": 1,
                 "image": "http://i.schoolido.lu/c/837RoundIdolizedTsubasa.png"
             }
         },
@@ -78413,7 +78413,7 @@
                 "cool": 3840,
                 "hp": 3,
                 "sis_base": 1,
-                "sis_max": 2,
+                "sis_max": 1,
                 "image": "http://i.schoolido.lu/c/838RoundIdolizedAnju.png"
             }
         },
@@ -78512,7 +78512,7 @@
                 "cool": 3830,
                 "hp": 3,
                 "sis_base": 1,
-                "sis_max": 2,
+                "sis_max": 1,
                 "image": "http://i.schoolido.lu/c/839RoundIdolizedErena.png"
             }
         },
@@ -99900,7 +99900,7 @@
                 "cool": 3830,
                 "hp": 3,
                 "sis_base": 1,
-                "sis_max": 2,
+                "sis_max": 1,
                 "image": "http://i.schoolido.lu/c/1047RoundIdolizedLeah.png"
             }
         },
@@ -100524,7 +100524,7 @@
                 "cool": 3850,
                 "hp": 3,
                 "sis_base": 1,
-                "sis_max": 2,
+                "sis_max": 1,
                 "image": "http://i.schoolido.lu/c/1054RoundIdolizedSarah.png"
             }
         },
@@ -174941,14 +174941,14 @@
         "rarity": "SR",
         "attribute": "Smile",
         "character": "μ's",
-        "is_promo": false,
-        "is_preidolized_non_promo": false,
+        "is_promo": true,
+        "is_preidolized_non_promo": true,
         "stats": {
             "unidolized": {
-                "smile": 4640,
-                "pure": 3600,
-                "cool": 3330,
-                "hp": 3,
+                "smile": 5170,
+                "pure": 3880,
+                "cool": 3610,
+                "hp": 4,
                 "sis_base": 2,
                 "sis_max": 2,
                 "image": "http://i.schoolido.lu/c/1753Roundμ's.png"
@@ -175050,14 +175050,14 @@
         "rarity": "SR",
         "attribute": "Pure",
         "character": "Aqours",
-        "is_promo": false,
-        "is_preidolized_non_promo": false,
+        "is_promo": true,
+        "is_preidolized_non_promo": true,
         "stats": {
             "unidolized": {
-                "smile": 3330,
-                "pure": 4640,
-                "cool": 3600,
-                "hp": 3,
+                "smile": 3610,
+                "pure": 5170,
+                "cool": 3880,
+                "hp": 4,
                 "sis_base": 2,
                 "sis_max": 2,
                 "image": "http://i.schoolido.lu/c/1754RoundAqours.png"
