@@ -163,7 +163,7 @@ pub struct CardDb {
 
 impl Kind for CardDb {
     const MAGIC: [u8; 8] = *b"LLSIFCDB";
-    const VERSION: u32 = 8;
+    const VERSION: u32 = 9;
 }
 
 impl CardDb {

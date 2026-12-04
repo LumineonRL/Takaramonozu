@@ -9,7 +9,7 @@ use crate::load::{leader, skill};
 
 // unidolized min, unidolized max, idolized min, idolized max.
 const SIS: [[u8; 4]; 5] = [
-    [0, 0, 1, 1], // N
+    [0, 0, 0, 1], // N
     [1, 1, 1, 2], // R
     [2, 2, 2, 4], // SR
     [3, 3, 3, 6], // SSR
