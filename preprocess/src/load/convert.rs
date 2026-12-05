@@ -347,7 +347,7 @@ mod tests {
     fn check_roster_is_sorted_correctly() {
         let cards = cards();
         let roster = raw::roster(&cards);
-        assert_eq!(roster.len(), 107);
+        assert_eq!(roster.len(), 114);
         for c in &cards {
             let id = roster.id(&c.character).expect("character present");
             assert_eq!(roster.name(id), Some(c.character.as_str()));

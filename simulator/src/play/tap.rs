@@ -660,6 +660,19 @@ mod tests {
         );
     }
 
+    /// Shoutouts to this Youtube video that allowed me to confirm how these SSRs work.
+    /// <https://www.youtube.com/watch?v=yJaymiyLRjc>
+    /// This test confirms that this simulator matches the score of the first few notes from this recording.
+    #[test]
+    fn check_promo_ssr_group_bonus() {
+        let note = |kind: u32, lane| super::note_score(13_422, 100 * kind, lane, super::PERFECT);
+        assert_eq!(note(1250, 110), 230, "lane 9 hold");
+        assert_eq!(note(1000, 110) + note(1250, 110), 414, "lane 4 tap + lane 6 release");
+        assert_eq!(note(500, 110), 92, "lane 9 swing");
+        assert_eq!(note(1250, 100), 209, "hold w/p group bonus");
+        assert_eq!(note(1250, 121), 253, "Smile lane");
+    }
+
     #[test]
     fn check_combo_multiplier() {
         // 51 notes. Last note is the first to have 1.10x.

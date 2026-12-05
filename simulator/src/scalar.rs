@@ -75,7 +75,7 @@ pub enum Form {
     Idolized = 1,
 }
 
-/// One of 102 potential character values including all N girls.
+/// One of 109 potential character values including all N girls and the 7 collab sets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(transparent)]
 pub struct CharacterId(pub u8);
@@ -115,7 +115,7 @@ pub struct Roster {
 impl Roster {
     /// # Panics
     /// Past 128 names, which is what a `CharacterSet` bitmask holds.
-    /// There are 107 unique names.
+    /// There are 114 unique names.
     /// But idk what if someone wants to mod / extend the sim with new characters
     /// one day? Or what if custom characters become a thing on private servers
     /// one day?
@@ -278,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "variant and character")]
+    #[should_panic(expected = "both a variant and a char")]
     fn check_a_variant_cannot_be_a_character() {
         drop(Roster::with_variants(["Kanon", "Keke"], [("Keke", "Kanon")]));
     }

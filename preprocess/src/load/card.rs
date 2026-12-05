@@ -164,16 +164,16 @@ mod tests {
         assert_eq!(db.skill_targets.len(), 13);
         assert_eq!(db.leaders.len(), 313);
         assert_eq!(db.leader_targets.len(), 74);
-        // 102 characters and 5 variants of 2nd year Liella members.
-        // This will probably go up shortly because I still need to make
-        // the April Fools cards into separate characters.
-        assert_eq!(db.roster.len(), 107);
+        // 102 regular characters, 
+        // + 7 collab pseudo-characters that are like, the character but not. e.g. Powerpuff Girl SSRs.
+        // + 5 variants of 2nd year Liella members.
+        assert_eq!(db.roster.len(), 114);
         let characters = (0..=u8::MAX)
             .map(CharacterId)
             .take(db.roster.len())
             .filter(|&c| db.roster.base(c) == c)
             .count();
-        assert_eq!(characters, 102);
+        assert_eq!(characters, 109);
     }
 
     #[test]

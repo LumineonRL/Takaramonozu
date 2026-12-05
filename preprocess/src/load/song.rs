@@ -21,8 +21,9 @@ struct Slot<'a> {
     raw: &'a RawSong,
 }
 
-/// `groups` comes from `additional_leader_skill_map.json` as the names used there are exactly the
-/// same as the group names in songs.json.
+/// `groups` comes from `song_group_map.json`, Since some of the special collab SSRs are weird and
+/// the characters get group bonus for a song, but don't get leader bonuses or equip character accessories or
+/// character SIS, they have their own mapping table. This game is not very consistent.
 ///
 /// # Errors
 /// Any field that does not convert or a duplicate `(title, difficulty)` tuple.
@@ -186,7 +187,7 @@ fn judgements(slot: &Slot<'_>, out: &mut Vec<(Time, Event)>) -> Result<(), LoadE
 mod tests {
     use core::assert_matches;
 
-    use simulator::scalar::Attribute;
+    use simulator::scalar::{Attribute, CharacterId};
     use simulator::song::{Chart, ChartRows};
 
     use super::*;
@@ -202,7 +203,7 @@ mod tests {
     }
 
     fn groups() -> RawTargetMap {
-        raw::parse_target_map(&read("additional_leader_skill_map.json")).expect("schema")
+        raw::parse_target_map(&read("song_group_map.json")).expect("schema")
     }
 
     fn roster() -> Roster {
@@ -270,7 +271,7 @@ mod tests {
         let song = &db.songs[db.song(title).expect("present").0 as usize];
         assert_eq!(song.attribute, Attribute::Smile);
         let set = db.groups.set(song.group.expect("μ's")).expect("interned");
-        assert_eq!(set.0.count_ones(), 9);
+        assert_eq!(set.0.count_ones(), 13, "nine members, three collab sets, the group card");
     }
 
     /// This chart has 2 notes at the same millisecond with the higher lane listed first.
@@ -322,6 +323,45 @@ mod tests {
         }
         assert!(db.chart("Snow Halation", Difficulty::Easy).is_some());
         assert_eq!(db.chart("Not A Song", Difficulty::Easy), None);
+    }
+
+    /// A song's group is its leader group PLUS any cards whose `member_category` also has that group
+    /// that ALSO don't have a group tag. aka this test is a special case test for certain
+    /// collab SSRs.
+    /// For documentation purposes, the Powerpuff Girls, Crayon Shin-chan, Persona, and Code Geass SSRs are affected.
+    #[test]
+    fn check_song_group() {
+        let leader =
+            raw::parse_target_map(&read("additional_leader_skill_map.json")).expect("schema");
+        let (songs, roster) = (groups(), roster());
+        let extra = |g: &str| {
+            let song = convert::character_set(g, &songs, &roster).expect("song group");
+            let lead = convert::character_set(g, &leader, &roster).expect("leader group");
+            assert_eq!(song.0 & lead.0, lead.0, "{g}");
+            let mut names: Vec<&str> = (0..=u8::MAX)
+                .map(CharacterId)
+                .take(roster.len())
+                .filter(|&c| song.contains(c) && !lead.contains(c))
+                .filter_map(|c| roster.name(c))
+                .collect();
+            names.sort_unstable();
+            names
+        };
+        assert_eq!(
+            extra("μ's"),
+            ["Code Geass μ's", "Crayon Shin-chan μ's", "Powerpuff Girls μ's", "μ's"]
+        );
+        assert_eq!(
+            extra("Aqours"),
+            [
+                "Aqours",
+                "Crayon Shin-chan Aqours",
+                "Persona Aqours",
+                "Powerpuff Girls Aqours"
+            ]
+        );
+        assert_eq!(extra("Nijigasaki Idol Club"), Vec::<&str>::new());
+        assert_eq!(extra("Liella!"), Vec::<&str>::new());
     }
 
     #[test]

@@ -57,14 +57,13 @@ pub fn sis(dir: &Path, roster: &Roster) -> Result<SisDb, Failed> {
 
 /// Reads `songs.json` out of `dir` and builds against the card roster.
 ///
-/// `additional_leader_skill_map` has each of the group -> member sets.
+/// `song_group_map` has each of the group -> member sets the song bonus reads.
 ///
 /// # Errors
 /// A missing or unreadable file, a schema change serde rejects, or a chart that
 /// contradicts what's possible.
 pub fn songs(dir: &Path, roster: &Roster) -> Result<SongDb, Failed> {
     let raw_songs = raw::parse_songs(&std::fs::read(dir.join("songs.json"))?)?;
-    let groups =
-        raw::parse_target_map(&std::fs::read(dir.join("additional_leader_skill_map.json"))?)?;
+    let groups = raw::parse_target_map(&std::fs::read(dir.join("song_group_map.json"))?)?;
     Ok(load::song::build(&raw_songs, &groups, roster)?)
 }
