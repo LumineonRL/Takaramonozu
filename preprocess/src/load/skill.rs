@@ -129,7 +129,7 @@ mod tests {
 
     fn built() -> (Table, Roster, Vec<(u16, Option<SkillId>)>) {
         let cards = cards();
-        let roster = Roster::build(cards.iter().map(|c| c.character.as_str()));
+        let roster = raw::roster(&cards);
         let map = map();
         let mut table = Table::default();
         let ids = cards
@@ -215,7 +215,7 @@ mod tests {
     #[test]
     fn check_an_unmapped_target_is_an_error() {
         let mut cards = cards();
-        let roster = Roster::build(cards.iter().map(|c| c.character.as_str()));
+        let roster = raw::roster(&cards);
         let c = cards.iter_mut().find(|c| c.skill.target().is_some()).expect("a targeted skill");
         c.skill.target = Some("A-RISE".into());
         let err = Table::default()

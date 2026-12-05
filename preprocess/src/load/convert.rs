@@ -281,13 +281,14 @@ pub fn accessory_target(
     singleton(name, roster)
 }
 
-/// One character as a one-bit set.
+/// One character. Was just a bit-set but now there's character variations for
+/// Liella second years. See: [`Roster::family`].
 ///
 /// # Errors
 /// Invalid character name.
 pub fn singleton(name: &str, roster: &Roster) -> Result<CharacterSet, ErrorKind> {
     let id = roster.id(name).ok_or_else(|| ErrorKind::Unknown(name.into()))?;
-    Ok(CharacterSet(1 << id.0))
+    Ok(roster.family(id))
 }
 
 #[cfg(test)]
@@ -345,11 +346,14 @@ mod tests {
     #[test]
     fn check_roster_is_sorted_correctly() {
         let cards = cards();
-        let roster = Roster::build(cards.iter().map(|c| c.character.as_str()));
-        assert_eq!(roster.len(), 102);
+        let roster = raw::roster(&cards);
+        assert_eq!(roster.len(), 107);
         for c in &cards {
             let id = roster.id(&c.character).expect("character present");
             assert_eq!(roster.name(id), Some(c.character.as_str()));
+            let entry = roster.id(c.entry()).expect("pre-zent");
+            assert_eq!(roster.name(entry), Some(c.entry()));
+            assert_eq!(roster.base(entry), id);
         }
         assert_eq!(roster.id("Nobody"), None);
     }
@@ -382,7 +386,7 @@ mod tests {
         let read = |n: &str| std::fs::read(format!("{path}{n}")).expect("data file");
         let accs = raw::parse_accessories(&read("accessories.json")).expect("schema");
         let map = raw::parse_target_map(&read("year_group_target.json")).expect("schema");
-        let roster = Roster::build(cards().iter().map(|c| c.character.as_str()));
+        let roster = raw::roster(&cards());
 
         let all = accessory_target("All", &map, &roster).expect("All");
         assert_eq!(all.0.count_ones() as usize, roster.len());
@@ -396,9 +400,10 @@ mod tests {
             let Some(t) = a.skill.target() else { continue };
             let set = accessory_target(t, &map, &roster).expect("accessory target");
             if t != "All" {
-                // Character target should always name its own character.
-                assert_eq!(set.0.count_ones(), 1, "{t}");
-                assert!(set.contains(roster.id(t).expect("in roster")));
+                // Character target should always name its own character, and its variants.
+                let id = roster.id(t).expect("in roster");
+                assert_eq!(set, roster.family(id), "{t}");
+                assert!(set.contains(id));
                 assert_matches!(character_set(t, &map, &roster), Err(ErrorKind::Unknown(_)));
                 singletons += 1;
             }

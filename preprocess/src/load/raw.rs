@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::Deserialize;
 use serde::de::IgnoredAny;
+use simulator::scalar::Roster;
 
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
@@ -14,11 +15,35 @@ pub struct RawCard {
     pub rarity: String,
     pub attribute: String,
     pub character: String,
+    /// For variants of the same character with different tags. E.g. `"Shibuya Kanon (2nd year)"`.
+    #[serde(default)]
+    pub counts_as: Option<String>,
     pub is_promo: bool,
     pub is_preidolized_non_promo: bool,
     pub stats: RawForms,
     pub leader_skill: RawLeader,
     pub skill: RawSkill,
+}
+
+impl RawCard {
+    /// Name of the character for resolving group bonus and accessory and all that.
+    /// All `Shibuya Kanon` are the same.
+    #[must_use]
+    pub fn entry(&self) -> &str {
+        self.counts_as.as_deref().unwrap_or(&self.character)
+    }
+}
+
+/// Takes the card's character and also assigns its variant.
+/// So this is what actually differentiates the 1st year and 2nd year Kanons.
+#[must_use]
+pub fn roster(cards: &[RawCard]) -> Roster {
+    Roster::with_variants(
+        cards.iter().map(|c| c.character.as_str()),
+        cards
+            .iter()
+            .filter_map(|c| Some((c.counts_as.as_deref()?, c.character.as_str()))),
+    )
 }
 
 #[derive(Deserialize, Debug)]

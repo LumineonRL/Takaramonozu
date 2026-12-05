@@ -94,26 +94,111 @@ impl CharacterSet {
     }
 }
 
+
+/// Character and the the card's character almost always perfectly match.
+/// Except there were 10 Liella cards released very late in the game's life where the previously
+/// 1st-year Liella members were now 2nd-years. These 10 cards get special handling.
+/// So this includes every name that a card could potentially count as. So the two variants
+/// of `Shibuya Kanon` both count as the same character for Liella group membership and accessory
+/// equipment, but are different for SIS equipment or leadership resolution or anything that might
+/// look at the year.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Archive, Serialize, Deserialize)]
 #[rkyv(compare(PartialEq))]
 pub struct Roster {
     names: Vec<Box<str>>,
+    /// Character each name belongs to
+    bases: Vec<CharacterId>,
+    /// Variants of the base characters, if any.
+    variants: CharacterSet,
 }
 
 impl Roster {
     /// # Panics
     /// Past 128 names, which is what a `CharacterSet` bitmask holds.
-    /// There are 102 unique names.
+    /// There are 107 unique names.
     /// But idk what if someone wants to mod / extend the sim with new characters
     /// one day? Or what if custom characters become a thing on private servers
     /// one day?
     #[must_use]
     pub fn build<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
-        let mut names: Vec<Box<str>> = names.into_iter().map(Box::from).collect();
+        Self::with_variants(names, [])
+    }
+
+    /// Pairs a variant's name with its character.
+    ///
+    /// # Panics
+    /// More than 128 names
+    /// A variant that's also a character
+    /// A variant that belongs to more than one character.
+    #[must_use]
+    #[expect(clippy::cast_possible_truncation, reason = "len checked above")]
+    pub fn with_variants<'a>(
+        characters: impl IntoIterator<Item = &'a str>,
+        variants: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Self {
+        let characters: Vec<&str> = characters.into_iter().collect();
+        let variants: Vec<(&str, &str)> = variants.into_iter().collect();
+        let mut names: Vec<Box<str>> = characters
+            .iter()
+            .chain(variants.iter().map(|(v, _)| v))
+            .map(|&n| Box::from(n))
+            .collect();
         names.sort_unstable();
         names.dedup();
-        assert!(names.len() <= 128, "{} characters do not fit a CharacterSet", names.len());
-        Self { names }
+        assert!(names.len() <= 128, "{} characters don't fit a CharacterSet", names.len());
+        let bases = (0..names.len()).map(|i| CharacterId(i as u8)).collect();
+        let mut roster = Self { bases, names, variants: CharacterSet::default() };
+        for (variant, character) in variants {
+            assert!(!characters.contains(&variant), "{variant} can't be both a variant and a char");
+            assert!(
+                characters.contains(&character),
+                "{variant} belongs to {character}"
+            );
+            if let (Some(v), Some(c)) = (roster.id(variant), roster.id(character))
+                && let Some(base) = roster.bases.get_mut(usize::from(v.0))
+            {
+                assert!(*base == v || *base == c, "{variant} belongs to two characters");
+                *base = c;
+                roster.variants.0 |= 1 << v.0;
+            }
+        }
+        roster
+    }
+
+    /// Set with every variant of a character folded into said character.
+    #[inline]
+    #[must_use]
+    pub fn characters(&self, set: CharacterSet) -> CharacterSet {
+        let mut variants = set.0 & self.variants.0;
+        let mut bits = set.0 ^ variants;
+        while let Some(i) = variants.lowest_one() {
+            variants ^= variants.isolate_lowest_one();
+            if let Some(base) = self.bases.get(i as usize) {
+                bits |= 1 << base.0;
+            }
+        }
+        CharacterSet(bits)
+    }
+
+    #[must_use]
+    pub fn base(&self, id: CharacterId) -> CharacterId {
+        self.bases.get(usize::from(id.0)).copied().unwrap_or(id)
+    }
+
+    /// Character's name and all of its variant.
+    /// This is what something like an accessory would check since it doesn't care about
+    /// the variant, it just cares that its the same character.
+    /// Likewise, not something used by year-group SIS and leader skills.
+    #[must_use]
+    pub fn family(&self, id: CharacterId) -> CharacterSet {
+        let base = self.base(id);
+        let mut bits = 0_u128;
+        for (i, &b) in (0_u32..).zip(&self.bases) {
+            if b == base {
+                bits |= 1 << i;
+            }
+        }
+        CharacterSet(bits)
     }
 
     #[must_use]
@@ -167,3 +252,40 @@ impl Stats {
 }
 
 portable!(Attribute, Rarity, CharacterId, CharacterSet, Stats);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_variants() {
+        let roster =
+            Roster::with_variants(["Kanon", "Keke", "Kanon"], [("Kanon (2nd year)", "Kanon")]);
+        let id = |n| roster.id(n).expect("in roster");
+        let (kanon, second, keke) = (id("Kanon"), id("Kanon (2nd year)"), id("Keke"));
+        assert_eq!(roster.len(), 3);
+        assert_eq!(roster.base(second), kanon);
+        assert_eq!(roster.base(kanon), kanon);
+        let both = CharacterSet((1 << kanon.0) | (1 << second.0));
+        assert_eq!(roster.family(kanon), both);
+        assert_eq!(roster.family(second), both);
+        assert_eq!(roster.family(keke), CharacterSet(1 << keke.0));
+        assert_eq!(roster.all(), CharacterSet(0b111));
+        assert_eq!(roster.characters(both), CharacterSet(1 << kanon.0));
+        let plain = CharacterSet((1 << kanon.0) | (1 << keke.0));
+        assert_eq!(roster.characters(plain), plain);
+        assert_eq!(roster.characters(CharacterSet((1 << second.0) | (1 << keke.0))), plain);
+    }
+
+    #[test]
+    #[should_panic(expected = "variant and character")]
+    fn check_a_variant_cannot_be_a_character() {
+        drop(Roster::with_variants(["Kanon", "Keke"], [("Keke", "Kanon")]));
+    }
+
+    #[test]
+    #[should_panic(expected = "belongs to two characters")]
+    fn check_a_variant_has_one_character() {
+        drop(Roster::with_variants(["Kanon", "Keke"], [("X", "Kanon"), ("X", "Keke")]));
+    }
+}

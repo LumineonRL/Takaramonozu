@@ -404460,6 +404460,7 @@
         "rarity": "UR",
         "attribute": "Pure",
         "character": "Shibuya Kanon",
+        "counts_as": "Shibuya Kanon (2nd year)",
         "is_promo": true,
         "is_preidolized_non_promo": true,
         "stats": {
@@ -404594,6 +404595,7 @@
         "rarity": "UR",
         "attribute": "Cool",
         "character": "Tang Keke",
+        "counts_as": "Tang Keke (2nd year)",
         "is_promo": true,
         "is_preidolized_non_promo": true,
         "stats": {
@@ -414080,6 +414082,7 @@
         "rarity": "UR",
         "attribute": "Smile",
         "character": "Arashi Chisato",
+        "counts_as": "Arashi Chisato (2nd year)",
         "is_promo": true,
         "is_preidolized_non_promo": true,
         "stats": {
@@ -414214,6 +414217,7 @@
         "rarity": "UR",
         "attribute": "Pure",
         "character": "Heanna Sumire",
+        "counts_as": "Heanna Sumire (2nd year)",
         "is_promo": true,
         "is_preidolized_non_promo": true,
         "stats": {
@@ -414308,6 +414312,7 @@
         "rarity": "UR",
         "attribute": "Smile",
         "character": "Hazuki Ren",
+        "counts_as": "Hazuki Ren (2nd year)",
         "is_promo": true,
         "is_preidolized_non_promo": true,
         "stats": {
@@ -426216,6 +426221,7 @@
         "rarity": "UR",
         "attribute": "Smile",
         "character": "Shibuya Kanon",
+        "counts_as": "Shibuya Kanon (2nd year)",
         "is_promo": true,
         "is_preidolized_non_promo": true,
         "stats": {
@@ -426310,6 +426316,7 @@
         "rarity": "UR",
         "attribute": "Pure",
         "character": "Tang Keke",
+        "counts_as": "Tang Keke (2nd year)",
         "is_promo": true,
         "is_preidolized_non_promo": true,
         "stats": {
@@ -426444,6 +426451,7 @@
         "rarity": "UR",
         "attribute": "Cool",
         "character": "Arashi Chisato",
+        "counts_as": "Arashi Chisato (2nd year)",
         "is_promo": true,
         "is_preidolized_non_promo": true,
         "stats": {
@@ -426578,6 +426586,7 @@
         "rarity": "UR",
         "attribute": "Cool",
         "character": "Heanna Sumire",
+        "counts_as": "Heanna Sumire (2nd year)",
         "is_promo": true,
         "is_preidolized_non_promo": true,
         "stats": {
@@ -426712,6 +426721,7 @@
         "rarity": "UR",
         "attribute": "Pure",
         "character": "Hazuki Ren",
+        "counts_as": "Hazuki Ren (2nd year)",
         "is_promo": true,
         "is_preidolized_non_promo": true,
         "stats": {

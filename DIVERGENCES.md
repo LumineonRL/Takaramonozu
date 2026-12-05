@@ -6,6 +6,7 @@ Some of these are entire features / skills that are on a ton of cards. Others ar
 
 - **Missing Sync, Score-Scorers, Year-Group, and Total Trick**: Burrito's simulator does not model the `Sync` skill effect, the `Score` trigger condition, the Year Group (aka "Chain Scorer") trigger condition, or the `Total Trick` skill effect. This simulator implements all four in full.
 - **N cards**: This sim includes all N cards but Burrito's doesn't. I didn't see a reason not to include every usable card even if practically no one will ever put them on a team past the first 30 minutes of playing. (This one's not really a "mechanic" but it didn't fit under anything else.)
+- **Liella**: The final 10 Liella cards of the original 5 members are internally tagged as 2nd-years. Takaramonozu handles this so that these cards don't receive 1st year leader bonuses and can't equip 1st year-boosting SIS. Burrito keeps all Liella cards as 1st years.
 
 # General Scoring
 

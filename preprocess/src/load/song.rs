@@ -207,7 +207,7 @@ mod tests {
 
     fn roster() -> Roster {
         let cards: Vec<RawCard> = raw::parse(&read("cards.json")).expect("schema");
-        Roster::build(cards.iter().map(|c| c.character.as_str()))
+        raw::roster(&cards)
     }
 
     fn built() -> SongDb {

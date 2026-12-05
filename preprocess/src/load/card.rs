@@ -1,10 +1,10 @@
 //! Assemble the cards from skills and leader skills
 
 use simulator::card::{Card, CardDb, CardMeta};
-use simulator::scalar::{Rarity, Roster, Stats};
+use simulator::scalar::{Rarity, Stats};
 
 use crate::load::convert::{self, At, Culprit, ErrorKind, LoadError};
-use crate::load::raw::{RawCard, RawStats, RawTargetMap, RawUniqueLeader};
+use crate::load::raw::{self, RawCard, RawStats, RawTargetMap, RawUniqueLeader};
 use crate::load::{leader, skill};
 
 // unidolized min, unidolized max, idolized min, idolized max.
@@ -32,7 +32,7 @@ pub fn build(
     leader_map: &RawTargetMap,
     year_group: &RawTargetMap,
 ) -> Result<CardDb, LoadError> {
-    let roster = Roster::build(raw.iter().map(|c| c.character.as_str()));
+    let roster = raw::roster(raw);
     let mut order: Vec<&RawCard> = raw.iter().collect();
     order.sort_unstable_by_key(|c| c.card_id);
     assert!(u16::try_from(order.len()).is_ok(), "{} cards do not fit a CardIdx", order.len());
@@ -50,7 +50,7 @@ pub fn build(
             skill: skills.insert(c.card_id, &c.skill, year_group, &roster)?,
             leader: leaders.resolve(c.card_id, &c.leader_skill, leader_map, &roster)?,
             #[expect(clippy::expect_used, reason = "the roster is built from these characters")]
-            character: roster.id(&c.character).expect("names of the characters"),
+            character: roster.id(c.entry()).expect("names of the characters"),
             attribute: convert::attribute(&c.attribute)
                 .at(Culprit::Card(c.card_id), "attribute")?,
         });
@@ -116,6 +116,7 @@ mod tests {
 
     use super::*;
     use simulator::card::LeaderId;
+    use simulator::scalar::CharacterId;
     use simulator::scalar::Rarity;
 
     use crate::load::raw;
@@ -163,7 +164,16 @@ mod tests {
         assert_eq!(db.skill_targets.len(), 13);
         assert_eq!(db.leaders.len(), 313);
         assert_eq!(db.leader_targets.len(), 74);
-        assert_eq!(db.roster.len(), 102);
+        // 102 characters and 5 variants of 2nd year Liella members.
+        // This will probably go up shortly because I still need to make
+        // the April Fools cards into separate characters.
+        assert_eq!(db.roster.len(), 107);
+        let characters = (0..=u8::MAX)
+            .map(CharacterId)
+            .take(db.roster.len())
+            .filter(|&c| db.roster.base(c) == c)
+            .count();
+        assert_eq!(characters, 102);
     }
 
     #[test]
@@ -194,7 +204,8 @@ mod tests {
             assert_eq!(meta.hp, [c.stats.unidolized.hp, c.stats.idolized.hp]);
             let card = &db.cards[idx.0 as usize];
             assert_eq!(card.stats[1], stats(&c.stats.idolized));
-            assert_eq!(db.roster.name(card.character), Some(c.character.as_str()));
+            assert_eq!(db.roster.name(card.character), Some(c.entry()));
+            assert_eq!(db.roster.name(db.roster.base(card.character)), Some(c.character.as_str()));
             assert_eq!(card.skill.is_some(), c.skill.is_present());
             assert_eq!(card.leader == LeaderId(0), c.leader_skill.leader_attribute.is_none());
         }

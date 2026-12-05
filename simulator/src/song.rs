@@ -318,7 +318,7 @@ pub struct SongDb {
 impl Kind for SongDb {
     /// `LLSIFSDB` is the SIS database, so songs take `L` for live.
     const MAGIC: [u8; 8] = *b"LLSIFLDB";
-    const VERSION: u32 = 4;
+    const VERSION: u32 = 5;
 }
 
 impl SongDb {

@@ -17,7 +17,9 @@
         "Marika", "Sana", "Fumie", "Reine", "Ayumi", "Rika",
         "Kasane", "Ru", "Akiru", "Shun", "Yuuka", "Chiduko",
         "Akira", "Yuka", "Rakshata", "Rebecca", "Himeno", "Jennifer",
-        "Leo"
+        "Leo",
+        "Shibuya Kanon (2nd year)", "Tang Keke (2nd year)", "Arashi Chisato (2nd year)",
+        "Heanna Sumire (2nd year)", "Hazuki Ren (2nd year)"
     ],
     "third-year": [
         "Ayase Eli", "Tojo Nozomi", "Yazawa Nico", 
@@ -45,7 +47,9 @@
         "Marika", "Sana", "Fumie", "Reine", "Ayumi", "Rika",
         "Kasane", "Ru", "Akiru", "Shun", "Yuuka", "Chiduko",
         "Akira", "Yuka", "Rakshata", "Rebecca", "Himeno", "Jennifer",
-        "Leo"
+        "Leo",
+        "Shibuya Kanon (2nd year)", "Tang Keke (2nd year)", "Arashi Chisato (2nd year)",
+        "Heanna Sumire (2nd year)", "Hazuki Ren (2nd year)"
     ],
     "3rd years": [
         "Ayase Eli", "Tojo Nozomi", "Yazawa Nico", 
@@ -73,7 +77,9 @@
     "Liella!": [
         "Arashi Chisato", "Hazuki Ren", "Heanna Sumire", "Onitsuka Natsumi",
         "Sakurakoji Kinako", "Shibuya Kanon", "Tang Keke", "Wakana Shiki",
-        "Yoneme Mei"
+        "Yoneme Mei",
+        "Shibuya Kanon (2nd year)", "Tang Keke (2nd year)", "Arashi Chisato (2nd year)",
+        "Heanna Sumire (2nd year)", "Hazuki Ren (2nd year)"
     ],
     "Printemps": [
         "Koizumi Hanayo", "Kosaka Honoka", "Minami Kotori"
@@ -324,13 +330,13 @@
     "Konoe Kanata": ["Konoe Kanata"],
     "Emma Verde": ["Emma Verde"],
     "Mia Taylor": ["Mia Taylor"],
-    "Arashi Chisato": ["Arashi Chisato"],
-    "Hazuki Ren": ["Hazuki Ren"],
-    "Heanna Sumire": ["Heanna Sumire"],
+    "Arashi Chisato": ["Arashi Chisato", "Arashi Chisato (2nd year)"],
+    "Hazuki Ren": ["Hazuki Ren", "Hazuki Ren (2nd year)"],
+    "Heanna Sumire": ["Heanna Sumire", "Heanna Sumire (2nd year)"],
     "Onitsuka Natsumi": ["Onitsuka Natsumi"],
     "Sakurakoji Kinako": ["Sakurakoji Kinako"],
-    "Shibuya Kanon": ["Shibuya Kanon"],
-    "Tang Keke": ["Tang Keke"],
+    "Shibuya Kanon": ["Shibuya Kanon", "Shibuya Kanon (2nd year)"],
+    "Tang Keke": ["Tang Keke", "Tang Keke (2nd year)"],
     "Wakana Shiki": ["Wakana Shiki"],
     "Yoneme Mei": ["Yoneme Mei"],
     "All": [

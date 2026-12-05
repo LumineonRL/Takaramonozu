@@ -313,9 +313,8 @@ pub fn compile(team: &Team, ctx: Context, caps: &LevelCaps, song: Matching) -> C
         }
     }
 
-    if grouped && out.characters.0.count_ones() == u32::try_from(LANES).unwrap_or(u32::MAX) {
-        nonet(team, ctx, out.characters, &mut all);
-    }
+    out.characters = ctx.cards.roster.characters(out.characters);
+    nonet(team, ctx, grouped, out.characters, &mut all);
 
     let guest = team.guest();
     for ((dst, lane_sums), who) in out.slots.iter_mut().zip(&sums).zip(&chars) {
@@ -678,7 +677,11 @@ fn payout(value: Centi, factor: Milli) -> Centi {
 
 /// Nonet can't be active unless all 9 slots are filled, so it doesn't even
 /// bother to check otherwise.
-fn nonet(team: &Team, ctx: Context, team_mask: CharacterSet, all: &mut [u32; 3]) {
+/// Likewise, does not check if nonet is active if no one on the team has one equipped.
+fn nonet(team: &Team, ctx: Context, grouped: bool, team_mask: CharacterSet, all: &mut [u32; 3]) {
+    if !grouped || team_mask.0.count_ones() != u32::try_from(LANES).unwrap_or(u32::MAX) {
+        return;
+    }
     for (_, slot) in team.lanes() {
         for sis in slot.sis().filter_map(|id| ctx.inventory.sis(id, ctx.sis_db)) {
             if sis.effect == SisEffect::AllPercent

@@ -179,7 +179,7 @@ mod tests {
 
     fn built() -> (Table, Roster, Vec<(u16, LeaderId)>) {
         let cards = cards();
-        let roster = Roster::build(cards.iter().map(|c| c.character.as_str()));
+        let roster = raw::roster(&cards);
         let map = map();
         let mut table = Table::seeded(&unique(), &map, &roster).expect("seed");
         let ids = cards
@@ -245,7 +245,7 @@ mod tests {
     /// that file static: the corpus may not hold a leader skill it does not list.
     #[test]
     fn check_a_leader_skill_outside_the_file_is_rejected() {
-        let roster = Roster::build(cards().iter().map(|c| c.character.as_str()));
+        let roster = raw::roster(&cards());
         let map = map();
         let mut file = unique();
         let dropped = file.pop().expect("313 rows").to_leader();

@@ -177,12 +177,18 @@ fn restriction(
         .index(card_id)
         .ok_or_else(unknown)
         .at(Culprit::Accessory(acc_id), "card_id")?;
-    let character = cards
+    let entry = cards
         .cards
         .get(idx.0 as usize)
         .ok_or_else(unknown)
         .at(Culprit::Accessory(acc_id), "card_id")?
         .character;
+    // This was previously just looking at the character, but turns out that
+    // Liella cards going from 1st years -> 2nd years at a certain point (but their old cards staying
+    // 1st years) throws a dent in just looking at the character because `Kanon Shibuya`
+    // and `Kanon Shibuya (2nd year)` have the same accessory equip restrictions, but
+    // different SIS equip restrictions.
+    let character = cards.roster.base(entry);
 
     let named = a.character().and_then(|n| cards.roster.id(n));
     if named != Some(character) {

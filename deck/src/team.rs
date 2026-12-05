@@ -70,7 +70,11 @@ impl<'a> Context<'a> {
     fn accessory_equips(self, acc: EntryId, card_id: u16, equipped_by: &Card) -> Option<bool> {
         let owned = self.accessories.get(acc)?;
         let meta = self.acc_db.meta.get(usize::from(owned.index(self.acc_db)?.0))?;
-        Some(meta.equips(owned.skill_level(), card_id, equipped_by.character))
+        Some(meta.equips(
+            owned.skill_level(),
+            card_id,
+            self.cards.roster.base(equipped_by.character),
+        ))
     }
 
     /// # Errors
