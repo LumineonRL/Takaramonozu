@@ -164,7 +164,7 @@ mod tests {
         assert_eq!(db.skill_targets.len(), 13);
         assert_eq!(db.leaders.len(), 313);
         assert_eq!(db.leader_targets.len(), 74);
-        // 102 regular characters, 
+        // 102 regular characters,
         // + 7 collab pseudo-characters that are like, the character but not. e.g. Powerpuff Girl SSRs.
         // + 5 variants of 2nd year Liella members.
         assert_eq!(db.roster.len(), 114);

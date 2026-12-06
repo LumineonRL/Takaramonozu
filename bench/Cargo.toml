@@ -9,7 +9,7 @@ publish = false
 bench = false
 
 [dependencies]
-deck = { path = "../deck" }
+deck = { workspace = true }
 simulator = { workspace = true }
 rkyv = { workspace = true }
 serde = { workspace = true }

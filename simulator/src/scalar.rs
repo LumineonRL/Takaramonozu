@@ -145,7 +145,7 @@ impl Roster {
         names.sort_unstable();
         names.dedup();
         assert!(names.len() <= 128, "{} characters don't fit a CharacterSet", names.len());
-        let bases = (0..names.len()).map(|i| CharacterId(i as u8)).collect();
+        let bases = Vec::from_fn(names.len(), |i| CharacterId(i as u8));
         let mut roster = Self { bases, names, variants: CharacterSet::default() };
         for (variant, character) in variants {
             assert!(!characters.contains(&variant), "{variant} can't be both a variant and a char");

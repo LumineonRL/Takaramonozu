@@ -164,10 +164,10 @@ mod tests {
             let raw = &card.skill;
             assert_eq!(def.rows as usize, raw.level.len());
 
-            for row in 0..ROWS {
+            for (row, &chance) in raw.chance[..ROWS].iter().enumerate() {
                 #[expect(clippy::cast_possible_truncation, reason = "row < 8")]
                 let trigger = table.arena.trigger(def, row as u8 + 1);
-                assert_eq!(trigger.chance, convert::pct(raw.chance[row]).expect("chance"));
+                assert_eq!(trigger.chance, convert::pct(chance).expect("chance"));
             }
             for (row, value) in raw.value.iter().enumerate() {
                 #[expect(clippy::cast_possible_truncation, reason = "row < 16")]

@@ -5,11 +5,13 @@ members = ["bench", "deck", "preprocess", "simulator"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.97"   # For the record my Rust is on 1.99.1 and I have no intention of maintaining
+rust-version = "1.100"  # For the record my Rust is on 1.100.1 and I have no intention of maintaining
                         # older versions if a useful new feature gets stabilized. This is just the minimal version
                         # that rust msrv reports for the time being.
 
 [workspace.dependencies]
+deck = { path = "deck" }
+preprocess = { path = "preprocess" }
 simulator = { path = "simulator" }
 memmap2 = "0.9.11"
 rand_pcg = { version = "0.10.2", default-features = false }

@@ -72,8 +72,8 @@ impl Event {
     const SWING: u8 = 0b1000_0000;
     /// There are two types of events that don't contribute score - a hold note
     /// start and the end of the song. Both of these share a representation.
-    /// `EventKind::HoldStart` = 0b0001_0000
-    /// `EventKind::End` = 0b0011_0000
+    /// `EventKind::HoldStart` = `0b0001_0000`
+    /// `EventKind::End` = `0b0011_0000`
     /// Nothing else has the 5th bit turned on, therefore, the 5th bit being on can
     /// be used as an indicator that this specific event is not a scoring event.
     /// Which means that scoring logic can be completely skipped over on those events
