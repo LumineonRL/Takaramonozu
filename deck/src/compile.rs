@@ -735,10 +735,24 @@ const fn boost(stat: u32, sum: Milli) -> u32 {
     stat.saturating_add(portion(stat, sum))
 }
 
-/// `ceil(stat * pct/100)`
-#[expect(clippy::arithmetic_side_effects, reason = "`u32 bige.")]
-const fn share(stat: u32, pct: Pct) -> u32 {
-    (stat * pct as u32).div_ceil(100)
+/// `ceil(stat as f64 * pct/100)`
+/// So I was trying to check if April Fool's cards were supposed to get matching group tap bonus during a song when I encountered
+/// a team whose stats were off by a single point from what this sim said it should've been. I spent HOURS verifying the math and
+/// I could not for the life of me figure out where that single point was coming from. Eventually I gave in and asked the clanker overlords.
+/// It came up with a hypothesis and I verified the hypothesis on the private server.
+/// Apparently the game does does the stat * percentage calculation as a float and in some very specific situations where the stat is a multiple of the
+/// percentage, it causes there to be a non-zero mantissa in floating point arithemetic, resulting something like the following:
+/// stat: 900
+/// leader boost: 7%
+/// 900 * 0.07 = 63 normally, but as a float, it's 63.00000000000001, which ceilings to 64.
+/// And this perfectly accounts for the rare 1-point stat discrepancies.
+/// I have not checked if this applies to SIS too and not just leader skills. That one's harder to pin down, especially with the
+/// current private server not really having SIS.
+#[expect(clippy::float_arithmetic, reason = "mirroring real game")]
+#[expect(clippy::cast_possible_truncation, reason = "`as` saturates")]
+#[expect(clippy::cast_sign_loss, reason = "stats and percents aren't ever negative")]
+fn share(stat: u32, pct: Pct) -> u32 {
+    (f64::from(stat) * (f64::from(pct) / 100.0)).ceil() as u32
 }
 
 #[expect(
@@ -769,7 +783,7 @@ fn bit(c: CharacterId) -> u128 {
 mod tests {
     use super::{
         BOTH_MATCH, Compiled, MAX_TABLE_HP, MIN_TABLE_HP, NO_MATCH, ONE_MATCH, SisFlags, appeal,
-        compile, heart_bonus, lanes, max_hearts, percent, points, reach, seats, waits_for,
+        compile, heart_bonus, lanes, max_hearts, percent, points, reach, seats, share, waits_for,
     };
     use crate::accessory::{Accessories, tests::accessories};
     use crate::card::{Deck, Gallery, tests::cards};
@@ -833,6 +847,23 @@ mod tests {
         fn owns(&mut self, sis_id: u16) -> EntryId {
             self.inventory.add(&self.sis_db, sis_id).unwrap().0
         }
+    }
+
+    /// Recreations of the cases where this behavior was initially observed.
+    /// The first was a level 1 PPG Dia with 900 pure, given a 7% bonus.
+    /// The second was a Maki UR no bond, level 100 with 5300 pure that also lead to the off-by-one with a 7% leader bonus.
+    #[test]
+    fn check_leader_ceilings() {
+        assert_eq!(share(900, 7), 64, "Dia, `900 * 0.07` is 63.00000000000001");
+        assert_eq!(share(5300, 7), 372, "Maki, `5300 * 0.07` is 371.00000000000006");
+        assert_eq!(share(5300, 9), 477, "and `5300 * 0.09` is 477, so a double, not `0.09f`");
+        assert_eq!(share(3790, 7), 266, "not exact integer product means just take the ceiling");
+        assert_eq!(share(1050, 3), 32, "Also not exact so again, simple ceiling`");
+        assert_eq!(
+            share(5300, 3),
+            159,
+            "integer product that would not have a floating point inconsistency"
+        );
     }
 
     #[test]

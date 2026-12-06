@@ -94,7 +94,6 @@ impl CharacterSet {
     }
 }
 
-
 /// Character and the the card's character almost always perfectly match.
 /// Except there were 10 Liella cards released very late in the game's life where the previously
 /// 1st-year Liella members were now 2nd-years. These 10 cards get special handling.
@@ -150,10 +149,7 @@ impl Roster {
         let mut roster = Self { bases, names, variants: CharacterSet::default() };
         for (variant, character) in variants {
             assert!(!characters.contains(&variant), "{variant} can't be both a variant and a char");
-            assert!(
-                characters.contains(&character),
-                "{variant} belongs to {character}"
-            );
+            assert!(characters.contains(&character), "{variant} belongs to {character}");
             if let (Some(v), Some(c)) = (roster.id(variant), roster.id(character))
                 && let Some(base) = roster.bases.get_mut(usize::from(v.0))
             {
