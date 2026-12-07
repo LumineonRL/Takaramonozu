@@ -67,6 +67,17 @@ fn judgements(bencher: Bencher, name: &str) {
 }
 
 #[divan::bench(args = names())]
+fn judgements_rebuild(bencher: Bencher, name: &str) {
+    let team = team(name);
+    let mut judgements = Judgements::build(&team.queue, &team.config);
+    let mut seed = 0_u64;
+    bencher.bench_local(|| {
+        seed = seed.wrapping_add(1);
+        judgements.rebuild(&team.queue, &PlayConfig { seed, ..team.config });
+    });
+}
+
+#[divan::bench(args = names())]
 fn run(bencher: Bencher, name: &str) {
     let team = team(name);
     let tables: Vec<(PlayConfig, Judgements)> = (0..TABLES)

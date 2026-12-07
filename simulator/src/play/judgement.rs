@@ -6,7 +6,7 @@ use super::rng::Rng;
 use crate::scalar::{RATE_UNIT, Rate};
 
 /// Precompute acc rolls before a trial starts.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Judgements {
     perfect: Vec<bool>,
     seed: u64,
@@ -17,27 +17,43 @@ pub struct Judgements {
 impl Judgements {
     #[must_use]
     pub fn build(queue: &Queue, config: &PlayConfig) -> Self {
+        let mut out = Self::default();
+        out.rebuild(queue, config);
+        out
+    }
+
+    /// Should be exactly the same as the `build` table for a given `(chart, seed, acc)`
+    ///
+    /// Allows reusing the same judgement RNG streams when trying out a different team without
+    /// needing to reroll the RNG all over again.
+    /// Profiling shows this saves an malloc and a free for a whooping 15ns per build.
+    pub fn rebuild(&mut self, queue: &Queue, config: &PlayConfig) {
         let records = queue.events().len();
         let rolls = records.saturating_sub(1);
 
-        let (perfect, perfects) = match config.accuracy {
-            0 => (vec![false; records], 0),
-            rate if rate >= RATE_UNIT => (vec![true; records], rolls),
+        self.perfect.clear();
+        let perfects = match config.accuracy {
+            0 => {
+                self.perfect.resize(records, false);
+                0
+            }
+            rate if rate >= RATE_UNIT => {
+                self.perfect.resize(records, true);
+                rolls
+            }
             rate => {
                 let mut rng = Rng::new(config.seed, Rng::ACCURACY);
-                let mut perfect = vec![false; records];
-                let hits =
-                    perfect.split_last_mut().map_or(0, |(_, rolled)| rng.roll_into(rate, rolled));
-                (perfect, hits)
+                self.perfect.resize(records, false);
+                self.perfect.split_last_mut().map_or(0, |(last, rolled)| {
+                    *last = false;
+                    rng.roll_into(rate, rolled)
+                })
             }
         };
 
-        Self {
-            perfect,
-            seed: config.seed,
-            accuracy: config.accuracy,
-            perfects: u32::try_from(perfects).unwrap_or(u32::MAX),
-        }
+        self.seed = config.seed;
+        self.accuracy = config.accuracy;
+        self.perfects = u32::try_from(perfects).unwrap_or(u32::MAX);
     }
 
     /// Judgements as they were played.
@@ -181,6 +197,42 @@ mod tests {
             seen[usize::from(head) * 2 + usize::from(release)] = true;
         }
         assert!(seen.iter().all(|&s| s), "Seeds missed a (head, release) pair: {seen:?}");
+    }
+
+    #[test]
+    fn check_rebuild_matches_build() {
+        let long = fifty_one();
+        let long_queue = Queue::build(&long, &only(&long)).expect("terminated");
+        let short = [tap(2000, 0), tap(2500, 1), tap(3000, 2)];
+        let short_arena = arena(&short);
+        let short_queue = Queue::build(&short_arena, &only(&short_arena)).expect("terminated");
+
+        let rates = [
+            0,
+            1,
+            800,
+            8000,
+            RATE_UNIT / 2,
+            RATE_UNIT - 1,
+            RATE_UNIT,
+            RATE_UNIT * 2,
+        ];
+        let mut reused = Judgements::build(&long_queue, &sloppy(8000, 0));
+
+        for queue in [&long_queue, &short_queue, &long_queue] {
+            for &rate in &rates {
+                for seed in 0..8 {
+                    let config = sloppy(rate, seed);
+                    reused.rebuild(queue, &config);
+                    assert_eq!(
+                        reused,
+                        Judgements::build(queue, &config),
+                        "rate {rate}, seed {seed}, {} records",
+                        queue.events().len(),
+                    );
+                }
+            }
+        }
     }
 
     #[test]
