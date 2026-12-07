@@ -6,7 +6,7 @@ use crate::archive::{Kind, portable};
 use crate::scalar::{Attribute, Milli};
 use crate::skill::{self, SkillEffect, TargetId};
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[repr(transparent)]
 pub struct SisId(pub u16);
 

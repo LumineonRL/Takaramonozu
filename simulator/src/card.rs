@@ -6,7 +6,7 @@ use crate::archive::{Kind, portable};
 use crate::scalar::{Attribute, CharacterId, CharacterSet, Form, Pct, Rarity, Roster, Stats};
 use crate::skill::{self, SkillArena, SkillId};
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[repr(transparent)]
 pub struct CardId(pub u16);
 
@@ -27,7 +27,7 @@ pub struct CardIdx(pub u16);
 #[repr(transparent)]
 pub struct LeaderId(pub u16);
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[repr(transparent)]
 pub struct LeaderSkillId(pub u16);
 

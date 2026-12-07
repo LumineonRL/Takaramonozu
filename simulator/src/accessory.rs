@@ -8,7 +8,7 @@ use crate::scalar::{Centi, CharacterId, Ms, Pct, Stats};
 use crate::skill::{self, MAX_BASE_LEVEL, SkillEffect, TRIGGER_ROWS, TargetId};
 
 pub const STAT_ROWS: u8 = 8;
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 #[repr(transparent)]
 pub struct AccessoryId(pub u16);
 
