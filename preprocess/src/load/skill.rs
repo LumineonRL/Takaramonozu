@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use simulator::card::CardId;
 use simulator::scalar::{Centi, Ms, Roster};
 use simulator::skill::{
     SkillArena, SkillEffect, SkillId, TRIGGER_ROWS, TargetId, Targets, Trigger, TriggerType,
@@ -39,7 +40,7 @@ impl Table {
     /// data comes close to.
     pub fn insert(
         &mut self,
-        card_id: u16,
+        card_id: CardId,
         raw: &RawSkill,
         map: &RawTargetMap,
         roster: &Roster,
@@ -127,7 +128,7 @@ mod tests {
         raw::parse_target_map(&read("year_group_target.json")).expect("schema")
     }
 
-    fn built() -> (Table, Roster, Vec<(u16, Option<SkillId>)>) {
+    fn built() -> (Table, Roster, Vec<(CardId, Option<SkillId>)>) {
         let cards = cards();
         let roster = raw::roster(&cards);
         let map = map();
@@ -135,8 +136,8 @@ mod tests {
         let ids = cards
             .iter()
             .map(|c| {
-                let id = table.insert(c.card_id, &c.skill, &map, &roster);
-                (c.card_id, id.expect("convert"))
+                let id = table.insert(c.key(), &c.skill, &map, &roster);
+                (c.key(), id.expect("convert"))
             })
             .collect();
         (table, roster, ids)
@@ -158,7 +159,7 @@ mod tests {
     fn check_every_card_round_trips_through_the_arena() {
         let (table, _, ids) = built();
         for (card, (card_id, id)) in cards().iter().zip(ids) {
-            assert_eq!(card.card_id, card_id);
+            assert_eq!(card.key(), card_id);
             let Some(id) = id else { continue };
             let def = table.arena.def(id).expect("push handed this id out");
             let raw = &card.skill;
@@ -205,7 +206,7 @@ mod tests {
     fn check_every_target_round_trips_through_the_table() {
         let (table, _, ids) = built();
         for (card, (card_id, id)) in cards().iter().zip(ids) {
-            assert_eq!(card.card_id, card_id);
+            assert_eq!(card.key(), card_id);
             let Some(id) = id else { continue };
             let target = table.arena.def(id).expect("push handed this id out").target;
             assert_eq!(target.and_then(|t| table.targets.name(t)), card.skill.target());
@@ -219,7 +220,7 @@ mod tests {
         let c = cards.iter_mut().find(|c| c.skill.target().is_some()).expect("a targeted skill");
         c.skill.target = Some("A-RISE".into());
         let err = Table::default()
-            .insert(c.card_id, &c.skill, &map(), &roster)
+            .insert(c.key(), &c.skill, &map(), &roster)
             .expect_err("not in year_group_target.json");
         assert_matches!(err, LoadError { field: "target", kind: ErrorKind::Unknown(s), culprit: _ }
             if &*s == "A-RISE");

@@ -76,7 +76,7 @@ fn not_dense() -> io::Error {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::{LevelCaps, MAX_LEVEL, MIN_LEVEL};
-    use simulator::card::CardMeta;
+    use simulator::card::{CardId, CardMeta};
     use simulator::scalar::Rarity;
     use std::path::Path;
 
@@ -87,7 +87,7 @@ pub(crate) mod tests {
 
     pub(crate) fn meta(card_id: u16, promo: bool) -> CardMeta {
         CardMeta {
-            card_id,
+            card_id: CardId(card_id),
             rarity: Rarity::UR,
             sis_base: [4, 4],
             sis_max: [4, 8],

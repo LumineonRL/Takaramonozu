@@ -150,7 +150,7 @@ mod tests {
 
     use super::*;
     use crate::accessory::{AccessoryArena, AccessoryDb, StatArena};
-    use crate::card::{Card, CardDb, CardMeta, LeaderSkill, LeaderTargets};
+    use crate::card::{Card, CardDb, CardId, CardMeta, LeaderSkill, LeaderTargets};
     use crate::scalar::{Attribute, CharacterId, Roster, Stats};
     use crate::sis::SisDb;
     use crate::skill::{SkillArena, Targets};
@@ -166,7 +166,7 @@ mod tests {
                 attribute: Attribute::Smile,
             }],
             meta: vec![CardMeta {
-                card_id: 66,
+                card_id: CardId(66),
                 rarity: crate::scalar::Rarity::UR,
                 sis_base: [4, 4],
                 sis_max: [4, 8],

@@ -42,17 +42,16 @@ pub fn build(
     let mut cards = Vec::with_capacity(order.len());
     let mut meta: Vec<CardMeta> = Vec::with_capacity(order.len());
     for c in order {
-        if meta.last().is_some_and(|m| m.card_id == c.card_id) {
-            return Err(ErrorKind::Invariant).at(Culprit::Card(c.card_id), "card_id");
+        if meta.last().is_some_and(|m| m.card_id == c.key()) {
+            return Err(ErrorKind::Invariant).at(Culprit::Card(c.key()), "card_id");
         }
         cards.push(Card {
             stats: [stats(&c.stats.unidolized), stats(&c.stats.idolized)],
-            skill: skills.insert(c.card_id, &c.skill, year_group, &roster)?,
-            leader: leaders.resolve(c.card_id, &c.leader_skill, leader_map, &roster)?,
+            skill: skills.insert(c.key(), &c.skill, year_group, &roster)?,
+            leader: leaders.resolve(c.key(), &c.leader_skill, leader_map, &roster)?,
             #[expect(clippy::expect_used, reason = "the roster is built from these characters")]
             character: roster.id(c.entry()).expect("names of the characters"),
-            attribute: convert::attribute(&c.attribute)
-                .at(Culprit::Card(c.card_id), "attribute")?,
+            attribute: convert::attribute(&c.attribute).at(Culprit::Card(c.key()), "attribute")?,
         });
         meta.push(self::meta(c)?);
     }
@@ -74,7 +73,7 @@ fn stats(s: &RawStats) -> Stats {
 
 #[expect(clippy::indexing_slicing, reason = "`Rarity` has exactly the 5 rows used")]
 fn meta(c: &RawCard) -> Result<CardMeta, LoadError> {
-    let rarity = convert::rarity(&c.rarity).at(Culprit::Card(c.card_id), "rarity")?;
+    let rarity = convert::rarity(&c.rarity).at(Culprit::Card(c.key()), "rarity")?;
     let (u, i) = (&c.stats.unidolized, &c.stats.idolized);
 
     // Pre-idolized non-promo is a fix of `is_promo`. The tldr for this is that I scraped the
@@ -83,21 +82,21 @@ fn meta(c: &RawCard) -> Result<CardMeta, LoadError> {
     // a mark I manually added to denote what's *actually* a promo vs what's a card that just came
     // pre-idolized.
     if c.is_preidolized_non_promo && !c.is_promo {
-        return Err(ErrorKind::Invariant).at(Culprit::Card(c.card_id), "is_preidolized_non_promo");
+        return Err(ErrorKind::Invariant).at(Culprit::Card(c.key()), "is_preidolized_non_promo");
     }
     let promo = c.is_promo && !c.is_preidolized_non_promo;
     let sis = [u.sis_base, u.sis_max, i.sis_base, i.sis_max];
     let unexpandable_r = rarity == Rarity::R && sis == UNEXPANDABLE_R;
     if sis != SIS[rarity as usize] && !unexpandable_r {
-        return Err(ErrorKind::Invariant).at(Culprit::Card(c.card_id), "sis_max");
+        return Err(ErrorKind::Invariant).at(Culprit::Card(c.key()), "sis_max");
     }
     // promos are pre-idolized.
     if promo && (stats(u) != stats(i) || u.hp != i.hp) {
-        return Err(ErrorKind::Invariant).at(Culprit::Card(c.card_id), "stats");
+        return Err(ErrorKind::Invariant).at(Culprit::Card(c.key()), "stats");
     }
 
     Ok(CardMeta {
-        card_id: c.card_id,
+        card_id: c.key(),
         rarity,
         sis_base: [u.sis_base, i.sis_base],
         sis_max: [u.sis_max, i.sis_max],
@@ -115,7 +114,7 @@ mod tests {
     use simulator::skill::SkillRows;
 
     use super::*;
-    use simulator::card::LeaderId;
+    use simulator::card::{CardId, LeaderId};
     use simulator::scalar::CharacterId;
     use simulator::scalar::Rarity;
 
@@ -197,9 +196,9 @@ mod tests {
     fn check_every_card_round_trips_through_its_index() {
         let db = built();
         for c in &cards() {
-            let idx = db.index(c.card_id).expect("card present");
+            let idx = db.index(c.key()).expect("card present");
             let meta = &db.meta[idx.0 as usize];
-            assert_eq!(meta.card_id, c.card_id);
+            assert_eq!(meta.card_id, c.key());
             assert_eq!(&*meta.display_name, c.display_name);
             assert_eq!(meta.hp, [c.stats.unidolized.hp, c.stats.idolized.hp]);
             let card = &db.cards[idx.0 as usize];
@@ -209,8 +208,8 @@ mod tests {
             assert_eq!(card.skill.is_some(), c.skill.is_present());
             assert_eq!(card.leader == LeaderId(0), c.leader_skill.leader_attribute.is_none());
         }
-        assert_eq!(db.index(0), None);
-        assert_eq!(db.index(3912), None);
+        assert_eq!(db.index(CardId(0)), None);
+        assert_eq!(db.index(CardId(3912)), None);
     }
 
     #[test]
@@ -222,13 +221,13 @@ mod tests {
         // The R promos that never expand are exactly the 72 before 2703.
         let r: Vec<_> = promos.filter(|m| m.rarity == Rarity::R).collect();
         assert_eq!(r.iter().filter(|m| m.sis_max == [1, 1]).count(), 72);
-        assert!(r.iter().all(|m| (m.sis_max == [1, 1]) == (m.card_id < 2703)));
+        assert!(r.iter().all(|m| (m.sis_max == [1, 1]) == (m.card_id < CardId(2703))));
 
         let rivals: Vec<u16> = db
             .meta
             .iter()
             .filter(|m| m.rarity == Rarity::R && !m.is_promo && m.sis_max == [1, 1])
-            .map(|m| m.card_id)
+            .map(|m| m.card_id.0)
             .collect();
         assert_eq!(rivals, [837, 838, 839, 1047, 1054]);
     }
@@ -239,7 +238,14 @@ mod tests {
         let c = cards.iter_mut().find(|c| c.card_id == 66).expect("card 66");
         c.stats.idolized.sis_max += 1;
         let err = rejected(&cards, "the layout no longer matches the card's rarity");
-        assert_matches!(err, LoadError { culprit: Culprit::Card(66), field: "sis_max", kind: _ });
+        assert_matches!(
+            err,
+            LoadError {
+                culprit: Culprit::Card(CardId(66)),
+                field: "sis_max",
+                kind: _
+            }
+        );
     }
 
     #[test]
@@ -259,7 +265,7 @@ mod tests {
             .find(|c| c.is_promo && !c.is_preidolized_non_promo)
             .expect("the corpus has real promos");
         c.stats.idolized.smile += 530;
-        let id = c.card_id;
+        let id = c.key();
         let err = rejected(&cards, "a promo can not idolize again");
         assert_matches!(err, LoadError { culprit: Culprit::Card(got), field: "stats", kind: _ } if got == id);
     }

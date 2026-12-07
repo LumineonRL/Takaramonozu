@@ -5,10 +5,10 @@
 use std::collections::HashMap;
 
 use simulator::accessory::{
-    Accessory, AccessoryArena, AccessoryDb, AccessoryMeta, AccessorySkillId, STAT_ROWS, StatArena,
-    StatsId,
+    Accessory, AccessoryArena, AccessoryDb, AccessoryId, AccessoryMeta, AccessorySkillId,
+    STAT_ROWS, StatArena, StatsId,
 };
-use simulator::card::CardDb;
+use simulator::card::{CardDb, CardId};
 use simulator::scalar::{Centi, CharacterId, Ms, Pct, Roster, Stats};
 use simulator::skill::{SkillEffect, TRIGGER_ROWS, TargetId, Targets};
 
@@ -47,6 +47,7 @@ pub fn build(
     let mut meta = Vec::with_capacity(raw.len());
 
     for (&acc_id, a) in raw {
+        let acc_id = AccessoryId(acc_id);
         let key = self::key(acc_id, a, &mut targets, map, &cards.roster)?;
         let skill = if let Some(&id) = seen.get(&key) {
             id
@@ -66,7 +67,7 @@ pub fn build(
 }
 
 fn key(
-    acc_id: u16,
+    acc_id: AccessoryId,
     a: &RawAccessory,
     targets: &mut Targets,
     map: &RawTargetMap,
@@ -145,7 +146,7 @@ fn value(effect: SkillEffect, threshold: u8, raw: u32) -> Result<Centi, ErrorKin
     raw.checked_mul(factor).ok_or(ErrorKind::OutOfRange(f64::from(raw)))
 }
 
-fn stat_table(acc_id: u16, a: &RawAccessory) -> Result<StatTable, LoadError> {
+fn stat_table(acc_id: AccessoryId, a: &RawAccessory) -> Result<StatTable, LoadError> {
     if !flat_past_base(&a.stats) {
         return Err(ErrorKind::Invariant).at(Culprit::Accessory(acc_id), "stats");
     }
@@ -157,10 +158,10 @@ fn stat_table(acc_id: u16, a: &RawAccessory) -> Result<StatTable, LoadError> {
 }
 
 fn restriction(
-    acc_id: u16,
+    acc_id: AccessoryId,
     a: &RawAccessory,
     cards: &CardDb,
-) -> Result<(Option<u16>, Option<CharacterId>), LoadError> {
+) -> Result<(Option<CardId>, Option<CharacterId>), LoadError> {
     let Some(s) = a.card_id() else {
         return match a.character() {
             None => Ok((None, None)),
@@ -170,6 +171,7 @@ fn restriction(
     let unknown = || ErrorKind::Unknown(s.into());
     let card_id = s
         .parse::<u16>()
+        .map(CardId)
         .ok()
         .ok_or_else(unknown)
         .at(Culprit::Accessory(acc_id), "card_id")?;
@@ -329,7 +331,7 @@ mod tests {
         }
         assert_eq!(seen, [48 + 85, 71, 23, 549 - 48 - 85 - 71 - 23]);
 
-        let guren = db.index(217).expect("acc 217");
+        let guren = db.index(AccessoryId(217)).expect("acc 217");
         let a = &db.accessories[guren.0 as usize];
         let def = db.skills.def(a.skill).expect("in range");
         assert_eq!(def.effect, SkillEffect::Spark);
@@ -347,7 +349,7 @@ mod tests {
     #[test]
     fn check_the_spark_factor_is_the_threshold() {
         let db = built();
-        let idx = db.index(194).expect("acc 194");
+        let idx = db.index(AccessoryId(194)).expect("acc 194");
         let a = &db.accessories[idx.0 as usize];
         let def = db.skills.def(a.skill).expect("in range");
         assert_eq!(def.effect, SkillEffect::Spark);
@@ -362,7 +364,7 @@ mod tests {
     fn check_every_accessory_round_trips_through_its_index() {
         let db = built();
         for (&acc_id, r) in &accessories() {
-            let idx = db.index(acc_id).expect("accessory present");
+            let idx = db.index(AccessoryId(acc_id)).expect("accessory present");
             let meta = &db.meta[idx.0 as usize];
             assert_eq!(&*meta.name, r.name);
             assert_eq!(meta.card_id.is_some(), r.card_id().is_some());
@@ -387,7 +389,11 @@ mod tests {
         let err = rejected(&raw, "a stat table past row 8 is never read");
         assert_matches!(
             err,
-            LoadError { culprit: Culprit::Accessory(217), field: "stats", kind: _ }
+            LoadError {
+                culprit: Culprit::Accessory(AccessoryId(217)),
+                field: "stats",
+                kind: _
+            }
         );
     }
 

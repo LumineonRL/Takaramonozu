@@ -791,10 +791,10 @@ mod tests {
     use crate::manager::EntryId;
     use crate::sis::{SisInventory, tests::sis};
     use crate::team::{CENTER, Context, Team};
-    use simulator::accessory::AccessoryDb;
-    use simulator::card::{CardDb, LeaderId, LeaderSkill};
+    use simulator::accessory::{AccessoryDb, AccessoryId};
+    use simulator::card::{CardDb, CardId, LeaderId, LeaderSkill};
     use simulator::scalar::{Attribute, CharacterId, CharacterSet};
-    use simulator::sis::SisDb;
+    use simulator::sis::{SisDb, SisId};
     use simulator::skill::SkillEffect;
     use simulator::song::Matching;
 
@@ -840,11 +840,11 @@ mod tests {
             compile(team, self.ctx(), &self.caps, song)
         }
 
-        fn card(&mut self, card_id: u16, idolized: bool, slots: u8) -> EntryId {
+        fn card(&mut self, card_id: CardId, idolized: bool, slots: u8) -> EntryId {
             self.deck.add(&self.cards, card_id, idolized, 1, slots, 100).unwrap().0
         }
 
-        fn owns(&mut self, sis_id: u16) -> EntryId {
+        fn owns(&mut self, sis_id: SisId) -> EntryId {
             self.inventory.add(&self.sis_db, sis_id).unwrap().0
         }
     }
@@ -869,8 +869,8 @@ mod tests {
     #[test]
     fn check_ceilings() {
         let mut f = fixture();
-        let card = f.card(1, false, 4); // unidolized, 1 Smile
-        let (petit, aura) = (f.owns(11), f.owns(19)); // 13% self, 1.5% team
+        let card = f.card(CardId(1), false, 4); // unidolized, 1 Smile
+        let (petit, aura) = (f.owns(SisId(11)), f.owns(SisId(19))); // 13% self, 1.5% team
         let mut team = Team::default();
         team.equip_card(0, card, f.ctx()).unwrap();
         team.equip_sis(0, petit, f.ctx()).unwrap();
@@ -882,8 +882,8 @@ mod tests {
     #[test]
     fn check_stat_pipeline_for_real_this_time() {
         let mut f = fixture();
-        let card = f.card(1, true, 8); // idolized, 1021 Smile
-        let (petit, aura) = (f.owns(11), f.owns(19)); // 13% self, 1.5% team
+        let card = f.card(CardId(1), true, 8); // idolized, 1021 Smile
+        let (petit, aura) = (f.owns(SisId(11)), f.owns(SisId(19))); // 13% self, 1.5% team
         let mut team = Team::default();
         team.equip_card(0, card, f.ctx()).unwrap();
         team.equip_sis(0, aura, f.ctx()).unwrap();
@@ -900,9 +900,9 @@ mod tests {
     #[test]
     fn check_stat_pipeline_with_acc() {
         let mut f = fixture();
-        let (worn, bare) = (f.card(1, true, 8), f.card(1, true, 8));
-        let acc = f.accessories.add(&f.acc_db, 7, 8).unwrap().0;
-        let (mine, theirs) = (f.owns(19), f.owns(19)); // 1.5% team each, so 3%
+        let (worn, bare) = (f.card(CardId(1), true, 8), f.card(CardId(1), true, 8));
+        let acc = f.accessories.add(&f.acc_db, AccessoryId(7), 8).unwrap().0;
+        let (mine, theirs) = (f.owns(SisId(19)), f.owns(SisId(19))); // 1.5% team each, so 3%
         let mut team = Team::default();
         team.equip_card(0, worn, f.ctx()).unwrap();
         team.equip_card(1, bare, f.ctx()).unwrap();
@@ -933,8 +933,8 @@ mod tests {
         });
         f.cards.cards[0].leader = LeaderId(1);
 
-        let card = f.card(1, true, 8); // idolized, 1021 Smile
-        let kiss = f.owns(7); // 200 flat Smile
+        let card = f.card(CardId(1), true, 8); // idolized, 1021 Smile
+        let kiss = f.owns(SisId(7)); // 200 flat Smile
         let mut team = Team::default();
         team.equip_card(CENTER, card, f.ctx()).unwrap();
         let bare = f.run(&team).slots[CENTER].stats[0];
@@ -956,8 +956,8 @@ mod tests {
             extra: None,
         });
         f.cards.cards[0].leader = LeaderId(1);
-        let card = f.card(1, true, 8); // idolized, 1021 Smile
-        let (kiss, trick) = (f.owns(7), f.owns(23)); // 200 flat Smile, +33% Smile
+        let card = f.card(CardId(1), true, 8); // idolized, 1021 Smile
+        let (kiss, trick) = (f.owns(SisId(7)), f.owns(SisId(23))); // 200 flat Smile, +33% Smile
         let mut team = Team::default();
         team.equip_card(CENTER, card, f.ctx()).unwrap();
         team.equip_sis(CENTER, kiss, f.ctx()).unwrap();
@@ -989,7 +989,7 @@ mod tests {
             extra: None,
         });
         f.cards.cards[0].leader = LeaderId(1);
-        let card = f.card(1, true, 8);
+        let card = f.card(CardId(1), true, 8);
         let mut team = Team::default();
 
         team.equip_card(0, card, f.ctx()).unwrap();
@@ -1004,7 +1004,7 @@ mod tests {
     #[test]
     fn check_lane_bonus() {
         let mut f = fixture();
-        let card = f.card(1, true, 8);
+        let card = f.card(CardId(1), true, 8);
         let mut team = Team::default();
         team.equip_card(0, card, f.ctx()).unwrap();
 
@@ -1027,7 +1027,7 @@ mod tests {
     #[test]
     fn check_team_strength_matches_song_attribute() {
         let mut f = fixture();
-        let card = f.card(1, true, 8); // 1021 Smile, 2 Pure, 315 Cool
+        let card = f.card(CardId(1), true, 8); // 1021 Smile, 2 Pure, 315 Cool
         let mut team = Team::default();
         team.equip_card(0, card, f.ctx()).unwrap();
 
@@ -1044,9 +1044,9 @@ mod tests {
     #[test]
     fn check_scorer_accessory_gets_charm_sis() {
         let mut f = fixture();
-        let card = f.card(1, true, 8);
-        let pin = f.accessories.add(&f.acc_db, 11, 8).unwrap().0; // Scorer
-        let charm = f.owns(15); // Smile Charm
+        let card = f.card(CardId(1), true, 8);
+        let pin = f.accessories.add(&f.acc_db, AccessoryId(11), 8).unwrap().0; // Scorer
+        let charm = f.owns(SisId(15)); // Smile Charm
         let mut team = Team::default();
         team.equip_card(0, card, f.ctx()).unwrap();
         team.equip_accessory(0, pin, f.ctx()).unwrap();
@@ -1070,9 +1070,9 @@ mod tests {
     #[test]
     fn check_amplified_rows() {
         let mut f = fixture();
-        let card = f.card(1, true, 8);
-        let pin = f.accessories.add(&f.acc_db, 11, 4).unwrap().0;
-        let charm = f.owns(15);
+        let card = f.card(CardId(1), true, 8);
+        let pin = f.accessories.add(&f.acc_db, AccessoryId(11), 4).unwrap().0;
+        let charm = f.owns(SisId(15));
         let mut team = Team::default();
         team.equip_card(0, card, f.ctx()).unwrap();
         team.equip_accessory(0, pin, f.ctx()).unwrap();
@@ -1091,9 +1091,9 @@ mod tests {
     #[test]
     fn check_amplified_heals() {
         let mut f = fixture();
-        let healer = f.card(4, true, 8);
-        let clef = f.accessories.add(&f.acc_db, 15, 3).unwrap().0;
-        let heal = f.owns(27);
+        let healer = f.card(CardId(4), true, 8);
+        let clef = f.accessories.add(&f.acc_db, AccessoryId(15), 3).unwrap().0;
+        let heal = f.owns(SisId(27));
         let mut team = Team::default();
         team.equip_card(0, healer, f.ctx()).unwrap();
         team.equip_accessory(0, clef, f.ctx()).unwrap();
@@ -1135,9 +1135,9 @@ mod tests {
     #[test]
     fn check_heal_sis() {
         let mut f = fixture();
-        let card = f.card(4, true, 8);
-        let clef = f.accessories.add(&f.acc_db, 15, 8).unwrap().0;
-        let heal = f.owns(27);
+        let card = f.card(CardId(4), true, 8);
+        let clef = f.accessories.add(&f.acc_db, AccessoryId(15), 8).unwrap().0;
+        let heal = f.owns(SisId(27));
         let mut team = Team::default();
         team.equip_card(0, card, f.ctx()).unwrap();
         team.equip_accessory(0, clef, f.ctx()).unwrap();
@@ -1154,7 +1154,7 @@ mod tests {
         assert_eq!(healed.accessory.value, 8 * 480, "acc inherits Heal SIS");
 
         team.unequip_accessory(0).unwrap();
-        let pin = f.accessories.add(&f.acc_db, 11, 8).unwrap().0;
+        let pin = f.accessories.add(&f.acc_db, AccessoryId(11), 8).unwrap().0;
         team.equip_accessory(0, pin, f.ctx()).unwrap();
         assert_eq!(f.run(&team).slots[0].accessory.value, 8000, "Heal does not reach a Scorer");
     }
@@ -1164,8 +1164,8 @@ mod tests {
     #[test]
     fn check_overheal_inputs() {
         let mut f = fixture();
-        let (healer, scorer) = (f.card(4, true, 8), f.card(1, true, 8));
-        let clef = f.accessories.add(&f.acc_db, 15, 8).unwrap().0;
+        let (healer, scorer) = (f.card(CardId(4), true, 8), f.card(CardId(1), true, 8));
+        let clef = f.accessories.add(&f.acc_db, AccessoryId(15), 8).unwrap().0;
         let mut team = Team::default();
         team.equip_card(0, healer, f.ctx()).unwrap();
         team.equip_accessory(0, clef, f.ctx()).unwrap();
@@ -1189,9 +1189,9 @@ mod tests {
     #[test]
     fn check_spark() {
         let mut f = fixture();
-        let card = f.card(1, true, 8);
-        let medal = f.accessories.add(&f.acc_db, 13, 3).unwrap().0;
-        let charm = f.owns(15);
+        let card = f.card(CardId(1), true, 8);
+        let medal = f.accessories.add(&f.acc_db, AccessoryId(13), 3).unwrap().0;
+        let charm = f.owns(SisId(15));
         let mut team = Team::default();
         team.equip_card(0, card, f.ctx()).unwrap();
         team.equip_accessory(0, medal, f.ctx()).unwrap();
@@ -1213,8 +1213,8 @@ mod tests {
     #[test]
     fn check_an_accessory_skill_level() {
         let mut f = fixture();
-        let card = f.card(1, true, 8);
-        let low = f.accessories.add(&f.acc_db, 11, 3).unwrap().0;
+        let card = f.card(CardId(1), true, 8);
+        let low = f.accessories.add(&f.acc_db, AccessoryId(11), 3).unwrap().0;
         let mut team = Team::default();
         team.equip_card(0, card, f.ctx()).unwrap();
         team.equip_accessory(0, low, f.ctx()).unwrap();

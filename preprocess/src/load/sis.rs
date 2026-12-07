@@ -34,32 +34,32 @@ pub fn build(
     let mut sis = Vec::with_capacity(order.len());
     let mut meta: Vec<SisMeta> = Vec::with_capacity(order.len());
     for s in order {
-        if meta.last().is_some_and(|m| m.sis_id == s.id) {
-            return Err(ErrorKind::Invariant).at(Culprit::Sis(s.id), "id");
+        if meta.last().is_some_and(|m| m.sis_id == s.key()) {
+            return Err(ErrorKind::Invariant).at(Culprit::Sis(s.key()), "id");
         }
-        let effect = convert::sis_effect(&s.effect).at(Culprit::Sis(s.id), "effect")?;
-        let attribute = convert::attribute(&s.attribute).at(Culprit::Sis(s.id), "attribute")?;
+        let effect = convert::sis_effect(&s.effect).at(Culprit::Sis(s.key()), "effect")?;
+        let attribute = convert::attribute(&s.attribute).at(Culprit::Sis(s.key()), "attribute")?;
         if (s.target == "all") != (effect == SisEffect::AllPercent) {
-            return Err(ErrorKind::Invariant).at(Culprit::Sis(s.id), "target");
+            return Err(ErrorKind::Invariant).at(Culprit::Sis(s.key()), "target");
         }
         if !(1..=6).contains(&s.slots) {
-            return Err(ErrorKind::Invariant).at(Culprit::Sis(s.id), "slots");
+            return Err(ErrorKind::Invariant).at(Culprit::Sis(s.key()), "slots");
         }
         let group = s
             .group()
             .map(|g| targets.intern(g, || convert::character_set(g, groups, roster)))
             .transpose()
-            .at(Culprit::Sis(s.id), "group")?;
+            .at(Culprit::Sis(s.key()), "group")?;
 
         sis.push(Sis::new(
             effect,
             attribute,
             s.slots,
-            value(effect, s.value).at(Culprit::Sis(s.id), "value")?,
+            value(effect, s.value).at(Culprit::Sis(s.key()), "value")?,
             restriction(s, effect, attribute, &mut targets, years, roster)?,
             group,
         ));
-        meta.push(SisMeta { sis_id: s.id, name: s.name.as_str().into() });
+        meta.push(SisMeta { sis_id: s.key(), name: s.name.as_str().into() });
     }
 
     Ok(SisDb { sis, meta, targets })
@@ -95,21 +95,21 @@ fn restriction(
         return if own {
             Ok(None)
         } else {
-            Err(ErrorKind::Invariant).at(Culprit::Sis(s.id), "equip_restriction")
+            Err(ErrorKind::Invariant).at(Culprit::Sis(s.key()), "equip_restriction")
         };
     }
     let Some(name) = name else {
         return Ok(None);
     };
     if convert::attribute(name).is_ok() {
-        return Err(ErrorKind::Invariant).at(Culprit::Sis(s.id), "equip_restriction");
+        return Err(ErrorKind::Invariant).at(Culprit::Sis(s.key()), "equip_restriction");
     }
     let id = if YEARS.contains(&name) {
         targets.intern(name, || convert::character_set(name, years, roster))
     } else {
         targets.intern(name, || convert::singleton(name, roster))
     };
-    Ok(Some(id.at(Culprit::Sis(s.id), "equip_restriction")?))
+    Ok(Some(id.at(Culprit::Sis(s.key()), "equip_restriction")?))
 }
 
 #[cfg(test)]
@@ -117,6 +117,7 @@ mod tests {
     use core::assert_matches;
 
     use simulator::scalar::CharacterSet;
+    use simulator::sis::SisId;
 
     use super::*;
     use crate::load::raw::{self, RawCard};
@@ -193,7 +194,7 @@ mod tests {
 
         // year groups don't need to be from the same group. e.g. Aqours 2nd year
         // and Niji second year are both second year.
-        let ring = db.sis[db.index(7).expect("Smile Ring [1st]").0 as usize];
+        let ring = db.sis[db.index(SisId(7)).expect("Smile Ring [1st]").0 as usize];
         let set = db.targets.set(ring.restriction.expect("1st years")).expect("interned");
         assert_eq!(set.0.count_ones(), 37);
     }
@@ -229,7 +230,7 @@ mod tests {
     fn check_every_sis_round_trips_through_its_index() {
         let db = built();
         for raw in &sis() {
-            let idx = db.index(raw.id).expect("sis present");
+            let idx = db.index(raw.key()).expect("sis present");
             let meta = &db.meta[idx.0 as usize];
             assert_eq!(&*meta.name, raw.name);
             let s = db.sis[idx.0 as usize];
@@ -240,14 +241,14 @@ mod tests {
             );
             assert_eq!(s.group.and_then(|t| db.targets.name(t)), raw.group());
         }
-        assert_eq!(db.index(0), None);
-        assert_eq!(db.index(547), None);
+        assert_eq!(db.index(SisId(0)), None);
+        assert_eq!(db.index(SisId(547)), None);
     }
 
     #[test]
     fn check_the_value_column_scales_correctly() {
         let db = built();
-        let value = |id: u16| db.sis[db.index(id).expect("present").0 as usize].value;
+        let value = |id: u16| db.sis[db.index(SisId(id)).expect("present").0 as usize].value;
         assert_eq!(value(1), 200_000, "Smile Kiss, 200.0 flat");
         assert_eq!(value(25), 18, "Smile Aura, 1.8% as thousandths");
         assert_eq!(value(31), 2500, "Princess Charm, the file's 1.5 folded to 2.5x");
@@ -260,7 +261,10 @@ mod tests {
         let mut raw = sis();
         raw[0].target = "all".to_owned();
         let err = rejected(&raw, "`target` is only redundant while it agrees");
-        assert_matches!(err, LoadError { culprit: Culprit::Sis(1), field: "target", kind: _ });
+        assert_matches!(
+            err,
+            LoadError { culprit: Culprit::Sis(SisId(1)), field: "target", kind: _ }
+        );
     }
 
     #[test]

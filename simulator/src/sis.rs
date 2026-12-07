@@ -1,8 +1,20 @@
+use core::fmt;
+
 use rkyv::{Archive, Deserialize, Serialize};
 
 use crate::archive::{Kind, portable};
 use crate::scalar::{Attribute, Milli};
 use crate::skill::{self, SkillEffect, TargetId};
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[repr(transparent)]
+pub struct SisId(pub u16);
+
+impl fmt::Display for SisId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(transparent)]
@@ -79,7 +91,7 @@ impl Sis {
 #[derive(Clone, PartialEq, Eq, Debug, Archive, Serialize, Deserialize)]
 #[rkyv(compare(PartialEq))]
 pub struct SisMeta {
-    pub sis_id: u16,
+    pub sis_id: SisId,
     pub name: Box<str>,
 }
 
@@ -99,7 +111,7 @@ impl Kind for SisDb {
 impl SisDb {
     #[must_use]
     #[expect(clippy::cast_possible_truncation, reason = "len checked at build")]
-    pub fn index(&self, sis_id: u16) -> Option<SisIdx> {
+    pub fn index(&self, sis_id: SisId) -> Option<SisIdx> {
         let i = self.meta.binary_search_by_key(&sis_id, |m| m.sis_id).ok()?;
         Some(SisIdx(i as u16))
     }
@@ -108,7 +120,7 @@ impl SisDb {
     /// and if it's not it defaults to doing a binary search on the id to find the right
     /// location.
     #[must_use]
-    pub fn index_with_hint(&self, sis_id: u16, hint: SisIdx) -> Option<SisIdx> {
+    pub fn index_with_hint(&self, sis_id: SisId, hint: SisIdx) -> Option<SisIdx> {
         match self.meta.get(usize::from(hint.0)) {
             Some(meta) if meta.sis_id == sis_id => Some(hint),
             _ => self.index(sis_id),
@@ -126,7 +138,7 @@ impl SisDb {
     }
 }
 
-portable!(SisIdx, SisEffect, Sis);
+portable!(SisId, SisIdx, SisEffect, Sis);
 
 #[cfg(test)]
 mod tests {
@@ -138,7 +150,7 @@ mod tests {
     fn built() -> SisDb {
         SisDb {
             sis: vec![KISS],
-            meta: vec![SisMeta { sis_id: 1, name: "Smile Kiss".into() }],
+            meta: vec![SisMeta { sis_id: SisId(1), name: "Smile Kiss".into() }],
             targets: skill::Targets::default(),
         }
     }
@@ -153,8 +165,8 @@ mod tests {
     #[test]
     fn check_the_sis_db_survives_the_archive() {
         let db = built();
-        assert_eq!(db.index(1), Some(SisIdx(0)));
-        assert_eq!(db.index(2), None);
+        assert_eq!(db.index(SisId(1)), Some(SisIdx(0)));
+        assert_eq!(db.index(SisId(2)), None);
 
         let path = std::env::temp_dir().join(format!("llsif-sis-{}.rkyv", std::process::id()));
         write(&path, &db).expect("write");

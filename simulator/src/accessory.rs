@@ -1,10 +1,22 @@
+use core::fmt;
+
 use rkyv::{Archive, Deserialize, Serialize};
 
 use crate::archive::{Kind, portable};
+use crate::card::CardId;
 use crate::scalar::{Centi, CharacterId, Ms, Pct, Stats};
 use crate::skill::{self, MAX_BASE_LEVEL, SkillEffect, TRIGGER_ROWS, TargetId};
 
 pub const STAT_ROWS: u8 = 8;
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[repr(transparent)]
+pub struct AccessoryId(pub u16);
+
+impl fmt::Display for AccessoryId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(transparent)]
@@ -30,8 +42,8 @@ pub struct Accessory {
 #[derive(Clone, PartialEq, Eq, Debug, Archive, Serialize, Deserialize)]
 #[rkyv(compare(PartialEq))]
 pub struct AccessoryMeta {
-    pub acc_id: u16,
-    pub card_id: Option<u16>,
+    pub acc_id: AccessoryId,
+    pub card_id: Option<CardId>,
     pub character: Option<CharacterId>,
     pub name: Box<str>,
 }
@@ -42,7 +54,7 @@ impl AccessoryMeta {
     /// `Accessory` is max level? Because I sure as hell didn't until
     /// a few hours ago!
     #[must_use]
-    pub fn equips(&self, level: u8, card_id: u16, character: CharacterId) -> bool {
+    pub fn equips(&self, level: u8, card_id: CardId, character: CharacterId) -> bool {
         let Some(restricted_to) = self.card_id else {
             return true;
         };
@@ -221,7 +233,7 @@ impl Kind for AccessoryDb {
 impl AccessoryDb {
     #[must_use]
     #[expect(clippy::cast_possible_truncation, reason = "len checked at build")]
-    pub fn index(&self, acc_id: u16) -> Option<AccessoryIdx> {
+    pub fn index(&self, acc_id: AccessoryId) -> Option<AccessoryIdx> {
         let i = self.meta.binary_search_by_key(&acc_id, |m| m.acc_id).ok()?;
         Some(AccessoryIdx(i as u16))
     }
@@ -230,7 +242,7 @@ impl AccessoryDb {
     /// and if it's not it defaults to doing a binary search on the id to find the right
     /// location.
     #[must_use]
-    pub fn index_with_hint(&self, acc_id: u16, hint: AccessoryIdx) -> Option<AccessoryIdx> {
+    pub fn index_with_hint(&self, acc_id: AccessoryId, hint: AccessoryIdx) -> Option<AccessoryIdx> {
         match self.meta.get(usize::from(hint.0)) {
             Some(meta) if meta.acc_id == acc_id => Some(hint),
             _ => self.index(acc_id),
@@ -248,7 +260,7 @@ impl AccessoryDb {
     }
 }
 
-portable!(AccessoryIdx, AccessorySkillId, StatsId, Accessory, AccessorySkillDef);
+portable!(AccessoryId, AccessoryIdx, AccessorySkillId, StatsId, Accessory, AccessorySkillDef);
 
 #[cfg(test)]
 mod tests {
@@ -282,28 +294,31 @@ mod tests {
     fn check_character_equip() {
         let (honoka, eli) = (CharacterId(3), CharacterId(4));
         let restricted = AccessoryMeta {
-            acc_id: 1,
-            card_id: Some(165),
+            acc_id: AccessoryId(1),
+            card_id: Some(CardId(165)),
             character: Some(honoka),
             name: "UR Pink Ice Cream Diary".into(),
         };
         let free = AccessoryMeta {
-            acc_id: 19,
+            acc_id: AccessoryId(19),
             card_id: None,
             character: None,
             name: "UR Amethyst".into(),
         };
 
         for level in 1..=MAX_BASE_LEVEL {
-            assert!(restricted.equips(level, 165, honoka), "its own card, level {level}");
-            assert!(free.equips(level, 165, honoka), "unrestricted, level {level}");
-            assert!(free.equips(level, 900, eli), "unrestricted, level {level}");
+            assert!(restricted.equips(level, CardId(165), honoka), "its own card, level {level}");
+            assert!(free.equips(level, CardId(165), honoka), "unrestricted, level {level}");
+            assert!(free.equips(level, CardId(900), eli), "unrestricted, level {level}");
         }
         for level in 1..MAX_BASE_LEVEL {
-            assert!(!restricted.equips(level, 900, honoka), "her other card, level {level}");
+            assert!(
+                !restricted.equips(level, CardId(900), honoka),
+                "her other card, level {level}"
+            );
         }
-        assert!(restricted.equips(MAX_BASE_LEVEL, 900, honoka), "her other card, maxed");
-        assert!(!restricted.equips(MAX_BASE_LEVEL, 900, eli), "never off-character");
+        assert!(restricted.equips(MAX_BASE_LEVEL, CardId(900), honoka), "her other card, maxed");
+        assert!(!restricted.equips(MAX_BASE_LEVEL, CardId(900), eli), "never off-character");
     }
 
     #[test]
@@ -337,8 +352,8 @@ mod tests {
         let db = AccessoryDb {
             accessories: vec![Accessory { skill, stats: stats_id }],
             meta: vec![AccessoryMeta {
-                acc_id: 217,
-                card_id: Some(3859),
+                acc_id: AccessoryId(217),
+                card_id: Some(CardId(3859)),
                 character: Some(CharacterId(7)),
                 name: "UR Guren Type Special".into(),
             }],
@@ -346,8 +361,8 @@ mod tests {
             stats,
             targets: skill::Targets::default(),
         };
-        assert_eq!(db.index(217), Some(AccessoryIdx(0)));
-        assert_eq!(db.index(216), None);
+        assert_eq!(db.index(AccessoryId(217)), Some(AccessoryIdx(0)));
+        assert_eq!(db.index(AccessoryId(216)), None);
 
         let pid = std::process::id();
         let path = std::env::temp_dir().join(format!("llsif-accessory-{pid}.rkyv"));

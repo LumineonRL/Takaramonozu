@@ -2,6 +2,7 @@ pub mod accessory;
 pub mod activation_limit;
 pub mod card;
 pub mod compile;
+mod key;
 pub mod level_cap;
 pub mod manager;
 pub mod sis;

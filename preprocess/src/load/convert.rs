@@ -2,8 +2,10 @@
 
 use core::fmt;
 
+use simulator::accessory::AccessoryId;
+use simulator::card::{CardId, LeaderSkillId};
 use simulator::scalar::{Attribute, Centi, CharacterSet, Milli, Ms, Pct, Rarity, Roster};
-use simulator::sis::SisEffect;
+use simulator::sis::{SisEffect, SisId};
 use simulator::skill::{SkillEffect, TriggerType};
 use simulator::song::{Difficulty, Time};
 
@@ -20,11 +22,11 @@ pub struct LoadError {
 /// card/acc/sis are just ids, song charts are the composite (title, diff)
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Culprit {
-    Card(u16),
-    Accessory(u16),
-    Sis(u16),
+    Card(CardId),
+    Accessory(AccessoryId),
+    Sis(SisId),
     Chart(Box<str>),
-    Leader(u16),
+    Leader(LeaderSkillId),
 }
 
 impl From<&str> for Culprit {
@@ -415,11 +417,14 @@ mod tests {
 
     #[test]
     fn check_errors_carry_the_card_and_field() {
-        let err = pct(0.935).at(Culprit::Card(66), "chance").expect_err("not fixed point");
-        assert_matches!(err, LoadError { culprit: Culprit::Card(66), field: "chance", kind: _ });
+        let err = pct(0.935).at(Culprit::Card(CardId(66)), "chance").expect_err("not fixed point");
+        assert_matches!(
+            err,
+            LoadError { culprit: Culprit::Card(CardId(66)), field: "chance", kind: _ }
+        );
         assert_eq!(err.to_string(), "card 66, field `chance`: 0.935 is not exact in this unit");
 
-        let wide = pct(3.0).at(Culprit::Card(66), "chance").expect_err("out of range");
+        let wide = pct(3.0).at(Culprit::Card(CardId(66)), "chance").expect_err("out of range");
         assert_eq!(wide.to_string(), "card 66, field `chance`: 3 does not fit this field");
     }
 
@@ -431,10 +436,10 @@ mod tests {
                 .expect_err("always")
                 .to_string()
         };
-        assert!(named(Culprit::Card(217)).starts_with("card 217, "));
-        assert!(named(Culprit::Accessory(217)).starts_with("accessory 217, "));
-        assert!(named(Culprit::Sis(217)).starts_with("SIS 217, "));
-        assert!(named(Culprit::Leader(217)).starts_with("leader skill 217, "));
+        assert!(named(Culprit::Card(CardId(217))).starts_with("card 217, "));
+        assert!(named(Culprit::Accessory(AccessoryId(217))).starts_with("accessory 217, "));
+        assert!(named(Culprit::Sis(SisId(217))).starts_with("SIS 217, "));
+        assert!(named(Culprit::Leader(LeaderSkillId(217))).starts_with("leader skill 217, "));
         assert!(named("Live_s0607".into()).starts_with("chart Live_s0607, "));
     }
 }

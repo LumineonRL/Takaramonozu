@@ -3,7 +3,7 @@
 use core::num::NonZeroU16;
 
 use simulator::accessory::{Accessory, AccessoryDb};
-use simulator::card::{Card, CardDb, LeaderId};
+use simulator::card::{Card, CardDb, CardId, LeaderId};
 use simulator::sis::{Sis, SisDb};
 use simulator::skill::SkillRows;
 
@@ -54,7 +54,7 @@ impl<'a> Context<'a> {
         self.equipped_by(entry).map(|(_, card)| card)
     }
 
-    fn equipped_by(self, entry: EntryId) -> Option<(u16, &'a Card)> {
+    fn equipped_by(self, entry: EntryId) -> Option<(CardId, &'a Card)> {
         let entry = self.deck.get(entry)?;
         let card = self.cards.cards.get(usize::from(entry.index(self.cards)?.0))?;
         Some((entry.card_id(), card))
@@ -67,7 +67,7 @@ impl<'a> Context<'a> {
         Some((self.acc_db.accessories.get(i)?, owned.skill_level()))
     }
 
-    fn accessory_equips(self, acc: EntryId, card_id: u16, equipped_by: &Card) -> Option<bool> {
+    fn accessory_equips(self, acc: EntryId, card_id: CardId, equipped_by: &Card) -> Option<bool> {
         let owned = self.accessories.get(acc)?;
         let meta = self.acc_db.meta.get(usize::from(owned.index(self.acc_db)?.0))?;
         Some(meta.equips(
@@ -225,7 +225,7 @@ impl Team {
         lane: usize,
         acc: EntryId,
         ctx: Context,
-        equipped_by: (u16, &Card),
+        equipped_by: (CardId, &Card),
     ) -> Result<(), Problem> {
         if self.lanes().any(|(l, s)| l != lane && s.accessory == Some(acc)) {
             return Err(Problem::InUse);
@@ -378,9 +378,9 @@ mod tests {
     use crate::card::{Deck, Gallery, tests::cards};
     use crate::manager::{EntryId, Manager};
     use crate::sis::{SisInventory, tests::sis};
-    use simulator::accessory::AccessoryDb;
-    use simulator::card::{CardDb, LeaderId};
-    use simulator::sis::SisDb;
+    use simulator::accessory::{AccessoryDb, AccessoryId};
+    use simulator::card::{CardDb, CardId, LeaderId};
+    use simulator::sis::{SisDb, SisId};
 
     struct Fixture {
         cards: CardDb,
@@ -415,14 +415,14 @@ mod tests {
         }
 
         fn card(&mut self, idolized: bool, slots: u8) -> EntryId {
-            self.deck.add(&self.cards, 1, idolized, 1, slots, 100).unwrap().0
+            self.deck.add(&self.cards, CardId(1), idolized, 1, slots, 100).unwrap().0
         }
 
-        fn owns(&mut self, sis_id: u16) -> EntryId {
+        fn owns(&mut self, sis_id: SisId) -> EntryId {
             self.inventory.add(&self.sis_db, sis_id).unwrap().0
         }
 
-        fn acc(&mut self, acc_id: u16) -> EntryId {
+        fn acc(&mut self, acc_id: AccessoryId) -> EntryId {
             self.accessories.add(&self.acc_db, acc_id, 1).unwrap().0
         }
     }
@@ -443,7 +443,7 @@ mod tests {
     fn check_a_card_to_lanes_uniqueness() {
         let mut f = fixture();
         let (a, b) = (f.card(true, 8), f.card(true, 8));
-        let (first, second) = (f.owns(7), f.owns(7));
+        let (first, second) = (f.owns(SisId(7)), f.owns(SisId(7)));
         let mut team = Team::default();
         team.equip_card(0, a, f.ctx()).unwrap();
         team.equip_card(1, b, f.ctx()).unwrap();
@@ -458,7 +458,7 @@ mod tests {
     fn check_capacity() {
         let mut f = fixture();
         let small = f.card(false, 4);
-        let (big, kiss) = (f.owns(9), f.owns(7));
+        let (big, kiss) = (f.owns(SisId(9)), f.owns(SisId(7)));
         let mut team = Team::default();
         team.equip_card(0, small, f.ctx()).unwrap();
 
@@ -475,7 +475,7 @@ mod tests {
     fn check_accessory() {
         let mut f = fixture();
         let (a, b) = (f.card(true, 8), f.card(true, 8));
-        let (loose, locked) = (f.acc(7), f.acc(9));
+        let (loose, locked) = (f.acc(AccessoryId(7)), f.acc(AccessoryId(9)));
         let mut team = Team::default();
         team.equip_card(0, a, f.ctx()).unwrap();
         team.equip_card(1, b, f.ctx()).unwrap();
@@ -493,7 +493,7 @@ mod tests {
     fn check_unequip_accessory() {
         let mut f = fixture();
         let (a, b) = (f.card(true, 8), f.card(true, 8));
-        let (loose, kiss) = (f.acc(7), f.owns(7));
+        let (loose, kiss) = (f.acc(AccessoryId(7)), f.owns(SisId(7)));
         let mut team = Team::default();
         team.equip_card(0, a, f.ctx()).unwrap();
         team.equip_card(1, b, f.ctx()).unwrap();
@@ -516,26 +516,27 @@ mod tests {
         let mut team = Team::default();
         team.equip_card(0, card, f.ctx()).unwrap();
 
-        let (mine, theirs) = (f.owns(11), f.owns(13));
+        let (mine, theirs) = (f.owns(SisId(11)), f.owns(SisId(13)));
         team.equip_sis(0, mine, f.ctx()).unwrap();
         assert_eq!(team.equip_sis(0, theirs, f.ctx()), Err(Problem::Restricted));
 
         // Charm/Heal/Trick's restriction is an attribute. Everything else is a character set.
-        let (smile, cool) = (f.owns(15), f.owns(17));
+        let (smile, cool) = (f.owns(SisId(15)), f.owns(SisId(17)));
         assert_eq!(team.equip_sis(0, cool, f.ctx()), Err(Problem::Restricted));
         team.equip_sis(0, smile, f.ctx()).unwrap();
         assert_eq!(team.slot(0).unwrap().sis().count(), 2);
-        assert_eq!(team.equip_sis(0, f.owns(25), f.ctx()), Err(Problem::Restricted));
+        assert_eq!(team.equip_sis(0, f.owns(SisId(25)), f.ctx()), Err(Problem::Restricted));
     }
 
     /// Charm goes only on a Scorer and Heal only on a Healer
     #[test]
     fn check_charm_and_heal_restricted() {
         let mut f = fixture();
-        let [scorer, bare, healer] =
-            [1, 2, 4].map(|id| f.deck.add(&f.cards, id, true, 1, 8, 100).unwrap().0);
-        let (pin, clef) = (f.acc(11), f.acc(15));
-        let (charm, heal) = (f.owns(15), f.owns(27));
+        let [scorer, bare, healer] = [1, 2, 4]
+            .map(CardId)
+            .map(|id| f.deck.add(&f.cards, id, true, 1, 8, 100).unwrap().0);
+        let (pin, clef) = (f.acc(AccessoryId(11)), f.acc(AccessoryId(15)));
+        let (charm, heal) = (f.owns(SisId(15)), f.owns(SisId(27)));
         let mut team = Team::default();
         for (lane, card) in [scorer, bare, healer].into_iter().enumerate() {
             team.equip_card(lane, card, f.ctx()).unwrap();
@@ -559,7 +560,7 @@ mod tests {
     fn check_equipment_character_mask() {
         let mut f = fixture();
         let card = f.card(true, 8);
-        let owned: Vec<EntryId> = [7, 9, 11, 13, 15, 17, 23, 25].map(|id| f.owns(id)).into();
+        let owned: Vec<EntryId> = [7, 9, 11, 13, 15, 17, 23, 25].map(|id| f.owns(SisId(id))).into();
         let mut team = Team::default();
 
         // Nothing can be equipped in a lane with no card,
@@ -615,7 +616,7 @@ mod tests {
     fn check_cards_goes_to_lane() {
         let mut f = fixture();
         let (a, b) = (f.card(true, 8), f.card(true, 8));
-        let (acc, kiss) = (f.acc(7), f.owns(7));
+        let (acc, kiss) = (f.acc(AccessoryId(7)), f.owns(SisId(7)));
         let mut team = Team::default();
         team.equip_card(0, a, f.ctx()).unwrap();
         team.equip_accessory(0, acc, f.ctx()).unwrap();

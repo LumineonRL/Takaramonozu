@@ -20,16 +20,16 @@ use deck::manager::{EntryId, Repairs};
 use deck::sis::SisInventory;
 use deck::team::{Context, LANES, Team};
 use serde::{Deserialize, Serialize};
-use simulator::accessory::AccessoryDb;
+use simulator::accessory::{AccessoryDb, AccessoryId};
 use simulator::archive::{Kind, Mapped};
-use simulator::card::CardDb;
+use simulator::card::{CardDb, CardId};
 use simulator::play::activation::Triggers;
 use simulator::play::config::{NoteSpeed, PlayConfig};
 use simulator::play::judgement::Judgements;
 use simulator::play::queue::Queue;
 use simulator::play::{Outcome, Scoring, run};
 use simulator::scalar::Rate;
-use simulator::sis::SisDb;
+use simulator::sis::{SisDb, SisId};
 use simulator::skill::Targets;
 use simulator::song::{Chart, ChartRows, Difficulty, Matching, SongDb};
 
@@ -233,28 +233,31 @@ impl Archives {
         let mut inventory = SisInventory::new(spec.name.clone());
         let mut owned: Vec<(EntryId, Option<EntryId>, Vec<EntryId>)> = Vec::with_capacity(LANES);
         for lane in &spec.lanes {
+            let card_id = CardId(lane.card);
             let meta = cards
-                .index(lane.card)
+                .index(card_id)
                 .and_then(|i| cards.meta.get(usize::from(i.0)))
-                .ok_or_else(|| format!("no card {}", lane.card))?;
+                .ok_or_else(|| format!("no card {card_id}"))?;
             let form_max = meta.sis_max.get(usize::from(lane.idolized)).copied();
             let slots = lane.sis_slots.or(form_max).ok_or("no SIS bound")?;
             let card = exact(
                 "card",
-                lane.card,
-                deck.add(cards, lane.card, lane.idolized, lane.skill_level, slots, lane.cap_level),
+                card_id,
+                deck.add(cards, card_id, lane.idolized, lane.skill_level, slots, lane.cap_level),
             )?;
             let worn = lane
                 .accessory
                 .map(|w| {
-                    let added = accessories.add(&self.accessories, w.id, w.skill_level);
-                    exact("accessory", w.id, added)
+                    let id = AccessoryId(w.id);
+                    let added = accessories.add(&self.accessories, id, w.skill_level);
+                    exact("accessory", id, added)
                 })
                 .transpose()?;
             let sis = lane
                 .sis
                 .iter()
-                .map(|&id| exact("SIS", id, inventory.add(&self.sis, id)))
+                .map(|&id| SisId(id))
+                .map(|id| exact("SIS", id, inventory.add(&self.sis, id)))
                 .collect::<Result<_, _>>()?;
             owned.push((card, worn, sis));
         }
@@ -278,7 +281,7 @@ impl Archives {
                 team.equip_sis(lane, id, ctx).map_err(refused("SIS"))?;
             }
         }
-        if let Some(card_id) = spec.guest {
+        if let Some(card_id) = spec.guest.map(CardId) {
             let leader = cards
                 .index(card_id)
                 .and_then(|i| cards.cards.get(usize::from(i.0)))
@@ -317,12 +320,13 @@ impl Prepared<'_> {
     }
 }
 
-fn exact<P>(
+fn exact<I, P>(
     what: &str,
-    id: u16,
+    id: I,
     added: Result<(EntryId, Repairs), Vec<P>>,
 ) -> Result<EntryId, Failed>
 where
+    I: core::fmt::Display,
     P: core::fmt::Debug,
 {
     match added {

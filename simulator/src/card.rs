@@ -1,8 +1,20 @@
+use core::fmt;
+
 use rkyv::{Archive, Deserialize, Serialize};
 
 use crate::archive::{Kind, portable};
 use crate::scalar::{Attribute, CharacterId, CharacterSet, Form, Pct, Rarity, Roster, Stats};
 use crate::skill::{self, SkillArena, SkillId};
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[repr(transparent)]
+pub struct CardId(pub u16);
+
+impl fmt::Display for CardId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
 
 /// card index needed for team building to pair accessory to a card
 /// Not used in hot loop.
@@ -14,6 +26,28 @@ pub struct CardIdx(pub u16);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(transparent)]
 pub struct LeaderId(pub u16);
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[repr(transparent)]
+pub struct LeaderSkillId(pub u16);
+
+impl LeaderSkillId {
+    #[must_use]
+    pub const fn index(self) -> LeaderId {
+        LeaderId(self.0.saturating_sub(1))
+    }
+
+    #[must_use]
+    pub const fn of(id: LeaderId) -> Self {
+        Self(id.0.saturating_add(1))
+    }
+}
+
+impl fmt::Display for LeaderSkillId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
 
 /// One of the 74 `leader_extra_target` values, which could be groups, sub groups,
 /// year groups, or character pair groups like `"Eli, Umi"`.
@@ -61,7 +95,7 @@ impl Card {
 #[derive(Clone, PartialEq, Eq, Debug, Archive, Serialize, Deserialize)]
 #[rkyv(compare(PartialEq))]
 pub struct CardMeta {
-    pub card_id: u16,
+    pub card_id: CardId,
     pub rarity: Rarity,
     /// u8 because max is 8. length 2 for unidolized and idolized.
     pub sis_base: [u8; 2],
@@ -171,7 +205,7 @@ impl CardDb {
     /// this table and moves whenever the corpus does.
     #[must_use]
     #[expect(clippy::cast_possible_truncation, reason = "len checked at build")]
-    pub fn index(&self, card_id: u16) -> Option<CardIdx> {
+    pub fn index(&self, card_id: CardId) -> Option<CardIdx> {
         let i = self.meta.binary_search_by_key(&card_id, |m| m.card_id).ok()?;
         Some(CardIdx(i as u16))
     }
@@ -180,7 +214,7 @@ impl CardDb {
     /// and if it's not it defaults to doing a binary search on the id to find the right
     /// location.
     #[must_use]
-    pub fn index_with_hint(&self, card_id: u16, hint: CardIdx) -> Option<CardIdx> {
+    pub fn index_with_hint(&self, card_id: CardId, hint: CardIdx) -> Option<CardIdx> {
         match self.meta.get(usize::from(hint.0)) {
             Some(meta) if meta.card_id == card_id => Some(hint),
             _ => self.index(card_id),
@@ -198,7 +232,7 @@ impl CardDb {
     }
 }
 
-portable!(LeaderId, LeaderTargetId, LeaderExtra, LeaderSkill, Card);
+portable!(CardId, LeaderId, LeaderTargetId, LeaderExtra, LeaderSkill, Card);
 
 #[cfg(test)]
 mod tests {

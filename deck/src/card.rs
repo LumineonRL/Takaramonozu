@@ -6,7 +6,7 @@ use core::num::NonZeroU8;
 use serde::de::{Deserializer, Error as _};
 use serde::{Deserialize, Serialize};
 
-use simulator::card::{CardDb, CardIdx};
+use simulator::card::{CardDb, CardId, CardIdx};
 use simulator::scalar::{Attribute, Form, Rarity};
 
 use crate::level_cap::{self, LevelCaps};
@@ -100,7 +100,8 @@ impl Gallery {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct DeckEntry {
-    card_id: u16,
+    #[serde(with = "crate::key::card")]
+    card_id: CardId,
     idolized: bool,
     #[serde(default = "skill_level::default")]
     skill_level: u8,
@@ -120,7 +121,7 @@ pub struct DeckEntry {
 
 impl DeckEntry {
     pub(crate) const fn new(
-        card_id: u16,
+        card_id: CardId,
         idolized: bool,
         skill_level: u8,
         sis_slots: u8,
@@ -138,7 +139,7 @@ impl DeckEntry {
     }
 
     #[must_use]
-    pub const fn card_id(self) -> u16 {
+    pub const fn card_id(self) -> CardId {
         self.card_id
     }
 
@@ -267,7 +268,7 @@ impl Deck {
     pub fn add(
         &mut self,
         cards: &CardDb,
-        card_id: u16,
+        card_id: CardId,
         idolized: bool,
         skill_level: u8,
         sis_slots: u8,
@@ -318,12 +319,12 @@ pub(crate) mod tests {
     use crate::manager::{EntryId, Manager, Repaired, Repairs};
     use crate::skill_level;
     use core::num::NonZeroU8;
-    use simulator::card::{Card, CardDb, LeaderId, LeaderSkill, LeaderTargets};
+    use simulator::card::{Card, CardDb, CardId, LeaderId, LeaderSkill, LeaderTargets};
     use simulator::scalar::{Attribute, CharacterId, Form, Rarity, Roster, Stats};
     use simulator::skill::{SkillArena, SkillEffect, Targets, Trigger, TriggerType};
 
     fn entry(card_id: u16) -> DeckEntry {
-        DeckEntry::new(card_id, true, 8, 8, 500)
+        DeckEntry::new(CardId(card_id), true, 8, 8, 500)
     }
 
     /// Card 1 is a Scorer, card 2 has no skill, card 3 does not exist, and card 4 is a Healer.
@@ -385,7 +386,7 @@ pub(crate) mod tests {
         assert_eq!(d.slots_mut().insert(entry(10)), Some(ids[0]));
         assert_eq!(d.slots_mut().insert(entry(11)), Some(ids[2]));
         assert_eq!(d.len(), 3);
-        assert_eq!(d.get(ids[0]).map(DeckEntry::card_id), Some(10));
+        assert_eq!(d.get(ids[0]).map(DeckEntry::card_id), Some(CardId(10)));
     }
 
     #[test]
@@ -396,7 +397,7 @@ pub(crate) mod tests {
         d.remove(a);
 
         assert_eq!(d.get(a), None);
-        assert_eq!(d.get(b).map(DeckEntry::card_id), Some(2));
+        assert_eq!(d.get(b).map(DeckEntry::card_id), Some(CardId(2)));
         assert_eq!(d.remove(a), None);
         assert_eq!(d.entries().count(), 1);
     }
@@ -430,7 +431,7 @@ pub(crate) mod tests {
         assert_eq!(back.value.gallery, d.gallery);
         assert_eq!(back.value.len(), 1);
         assert_ne!(b, a);
-        assert_eq!(back.value.get(a).map(DeckEntry::card_id), Some(2));
+        assert_eq!(back.value.get(a).map(DeckEntry::card_id), Some(CardId(2)));
         assert_eq!(back.value.get(b), None);
     }
 
@@ -438,21 +439,21 @@ pub(crate) mod tests {
     fn check_load_vets() {
         let (db, mut d) = (cards(), deck());
         d.slots_mut().insert(entry(1)).unwrap();
-        d.slots_mut().insert(DeckEntry::new(3, true, 8, 8, 500)).unwrap();
+        d.slots_mut().insert(DeckEntry::new(CardId(3), true, 8, 8, 500)).unwrap();
         d.slots_mut()
-            .insert(DeckEntry::new(2, false, 5, 8, level_cap::MAX_LEVEL))
+            .insert(DeckEntry::new(CardId(2), false, 5, 8, level_cap::MAX_LEVEL))
             .unwrap();
 
         let loaded = Deck::parse(&d.to_json().unwrap(), &db).unwrap();
         assert_eq!(loaded.rejected.len(), 1);
         let bad = &loaded.rejected[0];
-        assert_eq!((bad.row, bad.entry.card_id()), (1, 3));
+        assert_eq!((bad.row, bad.entry.card_id()), (1, CardId(3)));
         assert_eq!(bad.problems, vec![Problem::UnknownCard]);
 
         // The survivor behind the dropped row moved up into its id.
         assert_eq!(loaded.value.len(), 2);
         let id = EntryId::from_index(1);
-        assert_eq!(loaded.value.get(id).map(DeckEntry::card_id), Some(2));
+        assert_eq!(loaded.value.get(id).map(DeckEntry::card_id), Some(CardId(2)));
         assert_eq!(
             loaded.repaired,
             vec![Repaired {
@@ -496,7 +497,7 @@ pub(crate) mod tests {
         let (mut db, caps) = (cards(), corpus());
         let mut d = deck();
 
-        let un = d.slots_mut().insert(DeckEntry::new(1, false, 8, 8, 500)).unwrap();
+        let un = d.slots_mut().insert(DeckEntry::new(CardId(1), false, 8, 8, 500)).unwrap();
         assert_eq!(d.base_stats(un, &db, &caps), Some([1, 2, 3]));
 
         let ur = d.slots_mut().insert(entry(1)).unwrap();
@@ -507,14 +508,15 @@ pub(crate) mod tests {
     #[test]
     fn check_an_unknown_card_breaks() {
         let (db, mut d) = (cards(), deck());
-        assert_eq!(d.add(&db, 3, true, 99, 99, 999), Err(vec![Problem::UnknownCard]));
+        assert_eq!(d.add(&db, CardId(3), true, 99, 99, 999), Err(vec![Problem::UnknownCard]));
         assert!(d.is_empty());
     }
 
     #[test]
     fn check_every_bad_field() {
         let (db, mut d) = (cards(), deck());
-        let bad = d.add(&db, 1, true, skill_level::MAX_LEVEL + 1, 9, level_cap::MAX_LEVEL + 1);
+        let bad =
+            d.add(&db, CardId(1), true, skill_level::MAX_LEVEL + 1, 9, level_cap::MAX_LEVEL + 1);
         assert_eq!(bad, Err(vec![Problem::SkillLevel, Problem::CapLevel, Problem::SisSlots]));
         assert!(d.is_empty());
     }
@@ -522,10 +524,10 @@ pub(crate) mod tests {
     #[test]
     fn check_the_cap_bounds() {
         let (db, caps, mut d) = (cards(), corpus(), deck());
-        let over = d.add(&db, 1, true, 8, 8, level_cap::MAX_LEVEL + 1);
+        let over = d.add(&db, CardId(1), true, 8, 8, level_cap::MAX_LEVEL + 1);
         assert_eq!(over, Err(vec![Problem::CapLevel]));
 
-        let (id, repairs) = d.add(&db, 1, true, 8, 8, level_cap::MAX_LEVEL).unwrap();
+        let (id, repairs) = d.add(&db, CardId(1), true, 8, 8, level_cap::MAX_LEVEL).unwrap();
         assert_eq!(repairs, Repairs::default());
         assert!(d.base_stats(id, &db, &caps).is_some());
     }
@@ -533,7 +535,7 @@ pub(crate) mod tests {
     #[test]
     fn check_a_pre_idolized_skillless_card_is_repaired() {
         let (db, mut d) = (cards(), deck());
-        let (id, repairs) = d.add(&db, 2, false, 5, 8, level_cap::MAX_LEVEL).unwrap();
+        let (id, repairs) = d.add(&db, CardId(2), false, 5, 8, level_cap::MAX_LEVEL).unwrap();
 
         assert!(repairs.contains(Repair::Idolized));
         assert!(repairs.contains(Repair::SkillLevel));
@@ -548,7 +550,7 @@ pub(crate) mod tests {
     #[test]
     fn check_a_cap_is_useless_for_non_urs() {
         let (db, mut d) = (cards(), deck());
-        let (id, repairs) = d.add(&db, 1, false, 8, 4, level_cap::MAX_LEVEL).unwrap();
+        let (id, repairs) = d.add(&db, CardId(1), false, 8, 4, level_cap::MAX_LEVEL).unwrap();
 
         assert!(repairs.contains(Repair::CapLevel));
         assert!(!repairs.contains(Repair::Idolized));
@@ -561,7 +563,7 @@ pub(crate) mod tests {
         for _ in 0..MAX_CARDS {
             d.slots_mut().insert(entry(1)).unwrap();
         }
-        assert_eq!(d.add(&db, 1, true, 99, 99, 999), Err(vec![Problem::Full]));
+        assert_eq!(d.add(&db, CardId(1), true, 99, 99, 999), Err(vec![Problem::Full]));
     }
 
     #[test]
@@ -573,15 +575,15 @@ pub(crate) mod tests {
     #[test]
     fn check_card_entry_index() {
         let (db, mut d) = (cards(), deck());
-        let (id, _) = d.add(&db, 2, false, 1, 8, 100).unwrap();
+        let (id, _) = d.add(&db, CardId(2), false, 1, 8, 100).unwrap();
         let entry = d.get(id).unwrap();
-        let right = db.index(2);
+        let right = db.index(CardId(2));
         assert_eq!(entry.at, 1, "vet stored it");
         assert_eq!(entry.index(&db), right);
         for at in [0, u16::MAX] {
             assert_eq!(DeckEntry { at, ..entry }.index(&db), right, "{at}");
         }
-        assert_eq!(DeckEntry { card_id: 9, ..entry }.index(&db), None);
+        assert_eq!(DeckEntry { card_id: CardId(9), ..entry }.index(&db), None);
     }
 
     #[test]
@@ -589,13 +591,13 @@ pub(crate) mod tests {
         let (db, mut d) = (cards(), deck());
 
         // Not pre-idolized
-        let (un, _) = d.add(&db, 1, false, 8, 4, 100).unwrap();
-        let (id, _) = d.add(&db, 1, true, 8, 8, 500).unwrap();
+        let (un, _) = d.add(&db, CardId(1), false, 8, 4, 100).unwrap();
+        let (id, _) = d.add(&db, CardId(1), true, 8, 8, 500).unwrap();
         assert_eq!(d.get(un).and_then(DeckEntry::hp).map(NonZeroU8::get), Some(5));
         assert_eq!(d.get(id).and_then(DeckEntry::hp).map(NonZeroU8::get), Some(6));
 
         // Pre-idolized
-        let (promo, repairs) = d.add(&db, 2, false, 1, 8, 100).unwrap();
+        let (promo, repairs) = d.add(&db, CardId(2), false, 1, 8, 100).unwrap();
         assert!(repairs.contains(Repair::Idolized));
         assert_eq!(d.get(promo).and_then(DeckEntry::hp).map(NonZeroU8::get), Some(6));
     }

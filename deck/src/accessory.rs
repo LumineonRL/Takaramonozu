@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use simulator::accessory::{AccessoryDb, AccessoryIdx, StatRows};
+use simulator::accessory::{AccessoryDb, AccessoryId, AccessoryIdx, StatRows};
 use simulator::scalar::Stats;
 
 use crate::manager::{Entry, EntryId, Manager, Repairs, Slots};
@@ -19,7 +19,8 @@ pub enum Problem {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct AccessoryEntry {
-    acc_id: u16,
+    #[serde(with = "crate::key::accessory")]
+    acc_id: AccessoryId,
     #[serde(default = "skill_level::default")]
     skill_level: u8,
     /// Row number of `accessories.rkyv` for this acc so the lookup can jump straight to it
@@ -29,12 +30,12 @@ pub struct AccessoryEntry {
 }
 
 impl AccessoryEntry {
-    pub(crate) const fn new(acc_id: u16, skill_level: u8) -> Self {
+    pub(crate) const fn new(acc_id: AccessoryId, skill_level: u8) -> Self {
         Self { acc_id, skill_level, at: 0 }
     }
 
     #[must_use]
-    pub const fn acc_id(self) -> u16 {
+    pub const fn acc_id(self) -> AccessoryId {
         self.acc_id
     }
 
@@ -97,7 +98,7 @@ impl Accessories {
     pub fn add(
         &mut self,
         accessories: &AccessoryDb,
-        acc_id: u16,
+        acc_id: AccessoryId,
         skill_level: u8,
     ) -> Result<(EntryId, Repairs), Vec<Problem>> {
         self.entries.add(accessories, AccessoryEntry::new(acc_id, skill_level))
@@ -118,8 +119,9 @@ pub(crate) mod tests {
     use crate::manager::{EntryId, Manager};
     use crate::skill_level;
     use simulator::accessory::{
-        Accessory, AccessoryArena, AccessoryDb, AccessoryMeta, STAT_ROWS, StatArena,
+        Accessory, AccessoryArena, AccessoryDb, AccessoryId, AccessoryMeta, STAT_ROWS, StatArena,
     };
+    use simulator::card::CardId;
     use simulator::scalar::{CharacterId, Stats};
     use simulator::skill::{self, SkillEffect};
 
@@ -162,32 +164,32 @@ pub(crate) mod tests {
             // Just a random selection of accessories to use for testing skill level lookups.
             meta: vec![
                 AccessoryMeta {
-                    acc_id: 7,
+                    acc_id: AccessoryId(7),
                     card_id: None,
                     character: None,
                     name: "N Jam".into(),
                 },
                 AccessoryMeta {
-                    acc_id: 9,
-                    card_id: Some(3859),
+                    acc_id: AccessoryId(9),
+                    card_id: Some(CardId(3859)),
                     character: Some(CharacterId(7)),
                     name: "UR Guren".into(),
                 },
                 AccessoryMeta {
-                    acc_id: 11,
+                    acc_id: AccessoryId(11),
                     card_id: None,
                     character: None,
                     name: "UR Pin".into(),
                 },
                 AccessoryMeta {
-                    acc_id: 13,
+                    acc_id: AccessoryId(13),
                     card_id: None,
                     character: None,
                     name: "UR Medal".into(),
                 },
                 // this one's to test healing.
                 AccessoryMeta {
-                    acc_id: 15,
+                    acc_id: AccessoryId(15),
                     card_id: None,
                     character: None,
                     name: "UR Clef".into(),
@@ -206,32 +208,35 @@ pub(crate) mod tests {
     #[test]
     fn check_acc_entry_index() {
         let (db, mut a) = (accessories(), box_of("test"));
-        let (id, _) = a.add(&db, 9, 1).unwrap();
+        let (id, _) = a.add(&db, AccessoryId(9), 1).unwrap();
         let entry = a.get(id).unwrap();
-        let right = db.index(9);
+        let right = db.index(AccessoryId(9));
         assert_ne!(entry.at, 0, "vet stored it");
         assert_eq!(entry.index(&db), right);
         for at in [0, u16::MAX] {
             assert_eq!(AccessoryEntry { at, ..entry }.index(&db), right, "{at}");
         }
-        assert_eq!(AccessoryEntry { acc_id: 8, ..entry }.index(&db), None);
+        assert_eq!(AccessoryEntry { acc_id: AccessoryId(8), ..entry }.index(&db), None);
     }
 
     #[test]
     fn check_unknown_acc_id() {
         let (db, mut a) = (accessories(), box_of("test"));
-        assert_eq!(a.add(&db, 8, 1), Err(vec![Problem::UnknownAccessory]));
+        assert_eq!(a.add(&db, AccessoryId(8), 1), Err(vec![Problem::UnknownAccessory]));
         assert!(a.is_empty());
     }
 
     #[test]
     fn check_the_skill_level_bounds() {
         let (db, mut a) = (accessories(), box_of("test"));
-        assert_eq!(a.add(&db, 7, skill_level::MAX_LEVEL + 1), Err(vec![Problem::SkillLevel]));
-        assert_eq!(a.add(&db, 7, 0), Err(vec![Problem::SkillLevel]));
+        assert_eq!(
+            a.add(&db, AccessoryId(7), skill_level::MAX_LEVEL + 1),
+            Err(vec![Problem::SkillLevel])
+        );
+        assert_eq!(a.add(&db, AccessoryId(7), 0), Err(vec![Problem::SkillLevel]));
         assert!(a.is_empty());
 
-        let (id, repairs) = a.add(&db, 7, skill_level::MAX_LEVEL).unwrap();
+        let (id, repairs) = a.add(&db, AccessoryId(7), skill_level::MAX_LEVEL).unwrap();
         assert!(repairs.is_empty(), "an accessory has nothing to repair");
         assert_eq!(a.get(id).map(AccessoryEntry::skill_level), Some(skill_level::MAX_LEVEL));
     }
@@ -239,15 +244,17 @@ pub(crate) mod tests {
     #[test]
     fn check_an_id_is_reused_lowest_hole_first() {
         let (db, mut a) = (accessories(), box_of("test"));
-        let ids: Vec<EntryId> =
-            [1, 4, 8].into_iter().map(|level| a.add(&db, 7, level).unwrap().0).collect();
-        assert_eq!(a.remove(ids[2]).map(AccessoryEntry::acc_id), Some(7));
-        assert_eq!(a.remove(ids[0]).map(AccessoryEntry::acc_id), Some(7));
+        let ids: Vec<EntryId> = [1, 4, 8]
+            .into_iter()
+            .map(|level| a.add(&db, AccessoryId(7), level).unwrap().0)
+            .collect();
+        assert_eq!(a.remove(ids[2]).map(AccessoryEntry::acc_id), Some(AccessoryId(7)));
+        assert_eq!(a.remove(ids[0]).map(AccessoryEntry::acc_id), Some(AccessoryId(7)));
         assert_eq!(a.len(), 1);
 
-        assert_eq!(a.add(&db, 9, 1).unwrap().0, ids[0]);
-        assert_eq!(a.add(&db, 9, 1).unwrap().0, ids[2]);
-        assert_eq!(a.get(ids[0]).map(AccessoryEntry::acc_id), Some(9));
+        assert_eq!(a.add(&db, AccessoryId(9), 1).unwrap().0, ids[0]);
+        assert_eq!(a.add(&db, AccessoryId(9), 1).unwrap().0, ids[2]);
+        assert_eq!(a.get(ids[0]).map(AccessoryEntry::acc_id), Some(AccessoryId(9)));
         assert_eq!(a.entries().count(), 3);
     }
 
@@ -255,18 +262,18 @@ pub(crate) mod tests {
     fn check_a_full_inventory_says_so() {
         let (db, mut a) = (accessories(), box_of("test"));
         for _ in 0..MAX_ACCESSORIES {
-            a.add(&db, 7, 1).unwrap();
+            a.add(&db, AccessoryId(7), 1).unwrap();
         }
         assert!(a.is_full());
-        assert_eq!(a.add(&db, 7, 1), Err(vec![Problem::Full]));
+        assert_eq!(a.add(&db, AccessoryId(7), 1), Err(vec![Problem::Full]));
         assert_eq!(a.len(), MAX_ACCESSORIES);
     }
 
     #[test]
     fn check_a_removal_round_trip() {
         let (db, mut a) = (accessories(), box_of("mine"));
-        let first = a.add(&db, 7, 3).unwrap().0;
-        let second = a.add(&db, 9, 8).unwrap().0;
+        let first = a.add(&db, AccessoryId(7), 3).unwrap().0;
+        let second = a.add(&db, AccessoryId(9), 8).unwrap().0;
         a.remove(first);
 
         let json = a.to_json().unwrap();
@@ -275,7 +282,7 @@ pub(crate) mod tests {
         let back = Accessories::parse(&json, &db).unwrap();
         assert_eq!(back.value.name, "mine");
         assert_eq!(back.value.len(), 1);
-        assert_eq!(back.value.get(first).map(AccessoryEntry::acc_id), Some(9));
+        assert_eq!(back.value.get(first).map(AccessoryEntry::acc_id), Some(AccessoryId(9)));
         assert_eq!(back.value.get(second), None);
         assert!(back.rejected.is_empty() && back.repaired.is_empty());
     }

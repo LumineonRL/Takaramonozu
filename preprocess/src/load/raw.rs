@@ -1,11 +1,13 @@
-// So the goal is convert static data .json into an rkyv file.
+// So the goal is to convert static data .json into an rkyv file.
 // But we need to load that in first with serde.
 
 use std::collections::{BTreeMap, HashMap};
 
 use serde::Deserialize;
 use serde::de::IgnoredAny;
+use simulator::card::{CardId, LeaderSkillId};
 use simulator::scalar::Roster;
+use simulator::sis::SisId;
 
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
@@ -26,6 +28,11 @@ pub struct RawCard {
 }
 
 impl RawCard {
+    #[must_use]
+    pub const fn key(&self) -> CardId {
+        CardId(self.card_id)
+    }
+
     /// Name of the character for resolving group bonus and accessory and all that.
     /// All `Shibuya Kanon` are the same.
     #[must_use]
@@ -100,6 +107,11 @@ pub struct RawUniqueLeader {
 }
 
 impl RawUniqueLeader {
+    #[must_use]
+    pub const fn key(&self) -> LeaderSkillId {
+        LeaderSkillId(self.leader_skill_id)
+    }
+
     /// Clones, which is irrelevant on a 313-entry cross-check that runs offline.
     #[must_use]
     pub fn to_leader(&self) -> RawLeader {
@@ -219,6 +231,11 @@ pub struct RawSis {
 }
 
 impl RawSis {
+    #[must_use]
+    pub const fn key(&self) -> SisId {
+        SisId(self.id)
+    }
+
     /// `None` on everything not a Nonet.
     #[must_use]
     pub fn group(&self) -> Option<&str> {

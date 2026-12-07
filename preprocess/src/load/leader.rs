@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use simulator::card::{LeaderExtra, LeaderId, LeaderSkill, LeaderTargets};
+use simulator::card::{CardId, LeaderExtra, LeaderId, LeaderSkill, LeaderTargets};
 use simulator::scalar::{Attribute, Roster};
 
 use crate::load::convert::{self, At, Culprit, ErrorKind, LoadError};
@@ -43,7 +43,7 @@ impl Table {
             seen: HashMap::with_capacity(unique.len()),
         };
         for (i, u) in unique.iter().enumerate() {
-            let who = Culprit::Leader(u.leader_skill_id);
+            let who = Culprit::Leader(u.key());
             let id = table.next_id(&who)?;
             if usize::from(u.leader_skill_id) != i.saturating_add(1) {
                 return Err(ErrorKind::Invariant).at(&who, "leader_skill_id");
@@ -79,7 +79,7 @@ impl Table {
     /// 4) a skill that `unique_leader_skills.json` does not carry
     pub fn resolve(
         &mut self,
-        card_id: u16,
+        card_id: CardId,
         raw: &RawLeader,
         map: &RawTargetMap,
         roster: &Roster,
@@ -177,7 +177,7 @@ mod tests {
         raw::parse_unique_leaders(&read("unique_leader_skills.json")).expect("schema")
     }
 
-    fn built() -> (Table, Roster, Vec<(u16, LeaderId)>) {
+    fn built() -> (Table, Roster, Vec<(CardId, LeaderId)>) {
         let cards = cards();
         let roster = raw::roster(&cards);
         let map = map();
@@ -185,8 +185,8 @@ mod tests {
         let ids = cards
             .iter()
             .map(|c| {
-                let id = table.resolve(c.card_id, &c.leader_skill, &map, &roster);
-                (c.card_id, id.expect("convert"))
+                let id = table.resolve(c.key(), &c.leader_skill, &map, &roster);
+                (c.key(), id.expect("convert"))
             })
             .collect();
         (table, roster, ids)
@@ -251,8 +251,8 @@ mod tests {
         let dropped = file.pop().expect("313 rows").to_leader();
         let mut table = Table::seeded(&file, &map, &roster).expect("seed");
 
-        let err = table.resolve(66, &dropped, &map, &roster).expect_err("not in the file");
-        assert_eq!(err.culprit, Culprit::Card(66));
+        let err = table.resolve(CardId(66), &dropped, &map, &roster).expect_err("not in the file");
+        assert_eq!(err.culprit, Culprit::Card(CardId(66)));
         assert_eq!(err.field, "leader_skill");
         assert_eq!(err.kind, ErrorKind::Invariant);
     }
@@ -262,7 +262,7 @@ mod tests {
     fn check_every_card_round_trips_through_the_table() {
         let (table, _, ids) = built();
         for (card, (card_id, id)) in cards().iter().zip(ids) {
-            assert_eq!(card.card_id, card_id);
+            assert_eq!(card.key(), card_id);
             let got = table.by_id[id.0 as usize];
             let raw = &card.leader_skill;
             let Some(attribute) = raw.leader_attribute.as_deref() else {
