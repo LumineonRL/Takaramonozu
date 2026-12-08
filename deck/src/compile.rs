@@ -486,7 +486,7 @@ fn reaches(
         (0_u32..).zip(slots.iter_mut().zip(&strengths).zip(targets))
     {
         dst.strength = strength;
-        let own = 1_u16.checked_shl(lane).unwrap_or(0);
+        let own = 1_u16.unbounded_shl(lane);
         let [(card_reach, card_boost), (worn_reach, worn_boost)] = [
             reach(dst.skill.effect, &mut dst.skill.value, card, own, chars, &strengths),
             reach(dst.accessory.effect, &mut dst.accessory.value, worn, own, chars, &strengths),
@@ -555,7 +555,7 @@ fn lanes(target: Option<CharacterSet>, chars: &[Option<CharacterId>; LANES]) -> 
     (0_u32..)
         .zip(chars)
         .filter(|(_, who)| who.is_some_and(|c| set.contains(c)))
-        .fold(0, |mask, (lane, _)| mask | 1_u16.checked_shl(lane).unwrap_or(0))
+        .fold(0, |mask, (lane, _)| mask | 1_u16.unbounded_shl(lane))
 }
 
 /// `ceil(stat * value%)` on every lane that has a character that targets it.
@@ -583,7 +583,7 @@ fn percent(stat: u32, value: Centi) -> u32 {
 fn seats(chars: &[Option<CharacterId>; LANES]) -> [u16; LANES] {
     chars.map(|who| {
         let first = (0_u32..).zip(chars).find(|&(_, &o)| who.is_some() && o == who);
-        first.map_or(0, |(lane, _)| 1_u16.checked_shl(lane).unwrap_or(0))
+        first.map_or(0, |(lane, _)| 1_u16.unbounded_shl(lane))
     })
 }
 
@@ -776,7 +776,7 @@ const fn pick(v: [u32; 3], a: Attribute) -> u32 {
 /// A `CharacterId`'s bit. `Roster::build` caps the roster at 128 names. Which means we can always
 /// shift within range.
 fn bit(c: CharacterId) -> u128 {
-    1_u128.checked_shl(u32::from(c.0)).unwrap_or(0)
+    1_u128.unbounded_shl(u32::from(c.0))
 }
 
 #[cfg(test)]

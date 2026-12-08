@@ -91,7 +91,7 @@ where
             if now >= self.next {
                 self.lapse(now);
             }
-            let bit = 1_u16.checked_shl(lane).unwrap_or(0);
+            let bit = 1_u16.unbounded_shl(lane);
             self.until[lane as usize] = end;
             self.value[lane as usize] = value;
             self.open |= bit;

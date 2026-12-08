@@ -56,7 +56,7 @@ impl Flat<'_> {
             self.paid = self.paid.saturating_add(u64::from(bonus).saturating_mul(count));
             return;
         }
-        let bit = 1_u16.checked_shl(lane).unwrap_or(0);
+        let bit = 1_u16.unbounded_shl(lane);
         if self.open & bit != 0 {
             self.sum = self.sum.saturating_sub(self.bonus[lane as usize]);
         }

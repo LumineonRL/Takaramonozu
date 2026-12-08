@@ -111,7 +111,7 @@ where
         }
         self.until[lane as usize] = end;
         self.value[lane as usize] = value;
-        self.open |= 1_u16.checked_shl(lane).unwrap_or(0);
+        self.open |= 1_u16.unbounded_shl(lane);
         self.sum = self.sum.saturating_add(value);
         self.ending = self.ending.min(end);
         self.wake = self.wake.min(end);

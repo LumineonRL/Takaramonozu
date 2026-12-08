@@ -309,7 +309,7 @@ where
         let mut bits = expiry.amp_order(due);
         while let Some(at) = bits.highest_one() {
             bits ^= bits.isolate_highest_one();
-            let bit = 1_u16.checked_shl(at & 0xF).unwrap_or(0);
+            let bit = 1_u16.unbounded_shl(at & 0xF);
             let before = (out.activations, out.accessory_activations);
             fire::<false, false, _>(bit, now, scoring, rng, out, expiry);
             if (out.activations, out.accessory_activations) != before {

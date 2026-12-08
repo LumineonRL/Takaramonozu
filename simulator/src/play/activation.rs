@@ -379,7 +379,7 @@ fn lanes_on(skills: &[Skill; LANES], clock: TriggerType) -> u16 {
     (0_u32..)
         .zip(skills)
         .filter(|(_, skill)| skill.trigger == clock && skill.threshold != 0)
-        .fold(0, |mask, (lane, _)| mask | 1_u16.checked_shl(lane).unwrap_or(0))
+        .fold(0, |mask, (lane, _)| mask | 1_u16.unbounded_shl(lane))
 }
 
 /// Lanes whose card or accessory has an effect that can roll. An N wearing a PL
@@ -390,7 +390,7 @@ fn lanes_with(scoring: &Scoring, pred: impl Fn(SkillEffect) -> bool) -> u16 {
         .filter(|(_, (skill, worn))| {
             skill.threshold != 0 && (pred(skill.effect) || (!worn.is_inert() && pred(worn.effect)))
         })
-        .fold(0, |mask, (lane, _)| mask | 1_u16.checked_shl(lane).unwrap_or(0))
+        .fold(0, |mask, (lane, _)| mask | 1_u16.unbounded_shl(lane))
 }
 
 /// For skill trigger conditions that we need to actively track e.g. perfects, star notes.
@@ -523,7 +523,7 @@ where
     while let Some(at) = bits.highest_one() {
         bits ^= bits.isolate_highest_one();
         let lane = at & 0xF;
-        let bit = 1_u16.checked_shl(lane).unwrap_or(0);
+        let bit = 1_u16.unbounded_shl(lane);
         let Some(skill) = scoring.skills.get(lane as usize) else {
             continue;
         };

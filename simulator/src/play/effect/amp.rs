@@ -91,7 +91,7 @@ where
             (0_u32..)
                 .zip(&scoring.skills)
                 .filter(|(_, skill)| skill.threshold != 0 && skill.effect == effect)
-                .fold(0, |mask, (lane, _)| mask | 1_u16.checked_shl(lane).unwrap_or(0))
+                .fold(0, |mask, (lane, _)| mask | 1_u16.unbounded_shl(lane))
         };
         let (amps, encores) = (cards(SkillEffect::Amplify), cards(SkillEffect::Encore));
         let others = !(amps | encores);
@@ -228,7 +228,7 @@ where
     /// If an encore goes off and copies an Amp that fired at the exact same moment, no charge is banked.
     #[inline(always)]
     fn spark_bank(&mut self, lane: u32, effect: SkillEffect) {
-        let repeater = self.encores & 1_u16.checked_shl(lane).unwrap_or(0) != 0;
+        let repeater = self.encores & 1_u16.unbounded_shl(lane) != 0;
         if repeater && (effect != SkillEffect::Amplify || self.fresh == 0) {
             self.slot.bank();
         }

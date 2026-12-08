@@ -61,7 +61,7 @@ impl Copies {
             return 0;
         };
         let (reach, percent) = boost;
-        let bit = 1_u16.checked_shl(target).unwrap_or(0);
+        let bit = 1_u16.unbounded_shl(target);
         let stat = self.stats[target as usize];
         let copy = if self.synced & bit != 0 {
             self.copied[target as usize]
@@ -70,7 +70,7 @@ impl Copies {
         } else {
             stat
         };
-        let own = 1_u16.checked_shl(lane).unwrap_or(0);
+        let own = 1_u16.unbounded_shl(lane);
         debug_assert!(self.synced & own == 0, "lane lapsed before another successful roll");
         self.shown = self.shown.saturating_sub(self.stats[lane as usize]).saturating_add(copy);
         self.copied[lane as usize] = copy;

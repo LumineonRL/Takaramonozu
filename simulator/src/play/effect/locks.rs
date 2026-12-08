@@ -49,7 +49,7 @@ impl Expiry {
     fn start(&mut self, lane: u32, now: Time, duration: Ms) -> Time {
         let end = Time(now.0.saturating_add(u32::from(duration)));
         self.until[lane as usize] = end;
-        self.open |= 1_u16.checked_shl(lane).unwrap_or(0);
+        self.open |= 1_u16.unbounded_shl(lane);
         end
     }
 }
