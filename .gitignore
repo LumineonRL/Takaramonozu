@@ -32,3 +32,6 @@ bench/reference/dist
 
 # compare.R
 bench/results
+
+frontend/node_modules
+frontend/dist
