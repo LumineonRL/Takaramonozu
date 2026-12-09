@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import CardSearch from './CardSearch.vue'
 import { loadCards, type CardIndex } from './cards'
 
 const index = ref<CardIndex>()
@@ -14,7 +15,9 @@ loadCards().then(
     <main>
         <h1>LLSIF Team Builder</h1>
         <p v-if="error">{{ error }}</p>
-        <p v-else-if="index">{{ index.cards.length }} cards.</p>
+        <template v-else-if="index">
+            <CardSearch :cards="index.cards" />
+        </template>
         <p v-else>Loading cards…</p>
     </main>
 </template>
