@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import CardIcon from './CardIcon.vue'
 import type { CardRow } from './cards'
 import { ATTRIBUTES, EFFECTS, RARITIES, search, TRIGGERS } from './search'
 
@@ -42,6 +43,7 @@ function glossed(words: Map<string, string>): string {
         <table v-if="found.length > 0">
             <thead>
                 <tr>
+                    <th></th>
                     <th>#</th>
                     <th>Name</th>
                     <th>Rarity</th>
@@ -52,6 +54,7 @@ function glossed(words: Map<string, string>): string {
             </thead>
             <tbody>
                 <tr v-for="card in found.slice(0, LIMIT)" :key="card.card_id">
+                    <td><CardIcon :card="card" idolized /></td>
                     <td>{{ card.card_id }}</td>
                     <td>{{ card.name }}</td>
                     <td>{{ card.rarity }}{{ card.promo ? ' promo' : '' }}</td>
