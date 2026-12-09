@@ -92,10 +92,11 @@ impl<T> At<T> for Result<T, ErrorKind> {
     }
 }
 
-/// All data is frozen since the game is ded, so the table below is the whole
-/// function and an unlisted string is a schema change rather than a value.
+/// All data is frozen since the game is ded
+/// Although I have heard talks of adding custom cards to the private server sooooo
+/// We'll see what happens. Original game mechanics first.
 macro_rules! closed_set {
-    ($name:ident -> $ty:ty { $($text:literal => $variant:expr),+ $(,)? }) => {
+    ($name:ident -> $ty:ty { $($text:literal => $variant:path),+ $(,)? }) => {
         /// # Errors
         /// A string that isn't in the table.
         pub fn $name(s: &str) -> Result<$ty, ErrorKind> {
@@ -105,9 +106,25 @@ macro_rules! closed_set {
             })
         }
     };
+    // This is ugly. I couldn't come up with anything better, don't care. The other idea I had in mind was to
+    // duplicate the table but then you need to maintain two different versions of the same thing so instead the solution was
+    // to take the same table from above and read it in reverse. 
+    // The index is originally built from the finished card table and at that point things like the card's rarity are enum variants
+    // rather than strings. But the frontend needs the actual string... so this loops through the table again in reverse so
+    // the frontend can have the variants as strings.
+    ($name:ident, $back:ident -> $ty:ty { $($text:literal => $variant:path),+ $(,)? }) => {
+        closed_set!($name -> $ty { $($text => $variant),+ });
+
+        #[must_use]
+        pub const fn $back(value: $ty) -> &'static str {
+            match value {
+                $($variant => $text,)+
+            }
+        }
+    };
 }
 
-closed_set!(rarity -> Rarity {
+closed_set!(rarity, rarity_name -> Rarity {
     "N" => Rarity::N,
     "R" => Rarity::R,
     "SR" => Rarity::SR,
@@ -115,14 +132,14 @@ closed_set!(rarity -> Rarity {
     "UR" => Rarity::UR,
 });
 
-closed_set!(attribute -> Attribute {
+closed_set!(attribute, attribute_name -> Attribute {
     "Smile" => Attribute::Smile,
     "Pure" => Attribute::Pure,
     "Cool" => Attribute::Cool,
 });
 
 // `Total Trick` is card-only and `Spark` accessory-only.
-closed_set!(effect -> SkillEffect {
+closed_set!(effect, effect_name -> SkillEffect {
     "Scorer" => SkillEffect::Scorer,
     "Healer" => SkillEffect::Healer,
     "Perfect Lock" => SkillEffect::PerfectLock,
@@ -154,7 +171,7 @@ closed_set!(difficulty -> Difficulty {
     "Master" => Difficulty::Master,
 });
 
-closed_set!(trigger -> TriggerType {
+closed_set!(trigger, trigger_name -> TriggerType {
     "Rhythm Icons" => TriggerType::RhythmIcons,
     "Perfects" => TriggerType::Perfects,
     "Combo" => TriggerType::Combo,

@@ -28,6 +28,10 @@ fn main() -> Result<(), Failed> {
     archive::write(&path, &cards)?;
     report(&path, "cards", cards.len())?;
 
+    let index_path = out.join("cards-index.json");
+    std::fs::write(&index_path, serde_json::to_vec(&preprocess::index::cards(&cards))?)?;
+    report(&index_path, "cards indexed", cards.len())?;
+
     let accessories = preprocess::accessories(&data, &cards)?;
     let acc_path = out.join("accessories.rkyv");
     archive::write(&acc_path, &accessories)?;

@@ -1,5 +1,6 @@
 //! Turns `data/*.json` into the archives `simulator` mmaps.
 
+pub mod index;
 pub mod load;
 
 use core::error::Error;
