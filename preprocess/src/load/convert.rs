@@ -108,7 +108,7 @@ macro_rules! closed_set {
     };
     // This is ugly. I couldn't come up with anything better, don't care. The other idea I had in mind was to
     // duplicate the table but then you need to maintain two different versions of the same thing so instead the solution was
-    // to take the same table from above and read it in reverse. 
+    // to take the same table from above and read it in reverse.
     // The index is originally built from the finished card table and at that point things like the card's rarity are enum variants
     // rather than strings. But the frontend needs the actual string... so this loops through the table again in reverse so
     // the frontend can have the variants as strings.

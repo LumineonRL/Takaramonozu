@@ -1,6 +1,7 @@
 #![expect(clippy::little_endian_bytes, reason = "the header is explicitly LE, see `header`")]
 
-//! Framing and mmap access for the rkyv archives.
+//! Framing and mmap access for the rkyv archives
+//! And also in-memory access because wasm needs that.
 //!
 //! There's some custom logic here that adds a header before the body rkyv wrote.
 //! The header serves as a guard against files left over from a build whose
@@ -11,6 +12,7 @@
 // https://doc.rust-lang.org/nomicon/phantom-data.html
 
 use core::marker::PhantomData;
+use core::ops::Deref;
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
@@ -65,15 +67,32 @@ where
     file.write_all(&body)
 }
 
-pub struct Mapped<T> {
-    map: Mmap,
+/// Originally this only took a mmap. But in order to get this to work with wasm,
+/// it needs to have a non-memmapped option available too.
+/// SO, if `B` is `Mmap`, then it uses `open`.
+/// If `B` is `AlignedVec`, then it uses `from_bytes`.
+pub struct Mapped<T, B = Mmap> {
+    map: B,
     kind: PhantomData<fn() -> T>,
 }
 
-impl<T: Archive + Kind> Mapped<T> {
-    const ALIGNED: () =
-        assert!(align_of::<T::Archived>() <= HEADER, "the body is only aligned to HEADER");
+fn check<T>(bytes: &[u8]) -> io::Result<()>
+where
+    T: Kind,
+{
+    let ok = bytes.split_at_checked(HEADER).is_some_and(|(head, body)| {
+        u32::try_from(body.len()).is_ok_and(|len| head == header::<T>(len))
+    });
+    if ok {
+        Ok(())
+    } else {
+        let why = "bad rkyv";
+        Err(io::Error::new(io::ErrorKind::InvalidData, why))
+    }
+}
 
+// mmap version
+impl<T: Archive + Kind> Mapped<T> {
     /// # Errors
     /// Can't open file for whatever reason
     /// Header is wrong / denied
@@ -85,15 +104,29 @@ impl<T: Archive + Kind> Mapped<T> {
         let file = File::open(path)?;
         // SAFETY: the caller guarantees the file is not modified while mapped.
         let map = unsafe { Mmap::map(&file) }?;
-        let ok = map.split_at_checked(HEADER).is_some_and(|(head, body)| {
-            u32::try_from(body.len()).is_ok_and(|len| head == header::<T>(len))
-        });
-        if !ok {
-            let why = "not an archive of this kind and version";
-            return Err(io::Error::new(io::ErrorKind::InvalidData, why));
-        }
+        check::<T>(&map)?;
         Ok(Self { map, kind: PhantomData })
     }
+}
+
+// wasm aka byte version
+impl<T: Archive + Kind> Mapped<T, AlignedVec> {
+    /// # Errors
+    /// Header is wrong / denied
+    ///
+    /// # Safety
+    /// The file must be an archive produced by `write`.
+    pub unsafe fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
+        check::<T>(bytes)?;
+        let mut map = AlignedVec::with_capacity(bytes.len());
+        map.extend_from_slice(bytes);
+        Ok(Self { map, kind: PhantomData })
+    }
+}
+
+impl<T: Archive + Kind, B: Deref<Target = [u8]>> Mapped<T, B> {
+    const ALIGNED: () =
+        assert!(align_of::<T::Archived>() <= HEADER, "body is only aligned to HEADER");
 
     #[must_use]
     pub fn root(&self) -> &T::Archived {
@@ -221,7 +254,8 @@ mod tests {
         std::env::temp_dir().join(format!("llsif-{name}-{kind}-{pid}.rkyv"))
     }
 
-    /// Writes a good archive of one kind, corrupts it, and expects `open` to refuse.
+    /// Writes a good archive of one kind, corrupts it, and expects `open` and
+    /// `from_bytes` to refuse.
     fn refuses<T>(name: &str, value: &T, edit: impl FnOnce(&mut Vec<u8>))
     where
         T: Kind
@@ -239,6 +273,11 @@ mod tests {
         match unsafe { Mapped::<T>::open(&path) } {
             Err(e) => assert_eq!(e.kind(), io::ErrorKind::InvalidData, "{kind} {name}"),
             Ok(_) => panic!("`open` accepted a {name} {kind} archive"),
+        }
+        // SAFETY: would be rejected before something attempts to read it.
+        match unsafe { Mapped::<T, AlignedVec>::from_bytes(&bytes) } {
+            Err(e) => assert_eq!(e.kind(), io::ErrorKind::InvalidData, "{kind} {name}"),
+            Ok(_) => panic!("`from_bytes` accepted a {name} {kind} archive"),
         }
         std::fs::remove_file(&path).expect("cleanup");
     }
@@ -265,6 +304,25 @@ mod tests {
 
         drop(mapped);
         std::fs::remove_file(&path).expect("cleanup");
+    }
+
+    // For the wasm version
+    #[test]
+    fn check_card_db_as_bytes() {
+        let db = built();
+        let path = path::<CardDb>("from-bytes");
+        write(&path, &db).expect("write");
+        let mut bytes = vec![0; 1];
+        bytes.extend(std::fs::read(&path).expect("read back"));
+        std::fs::remove_file(&path).expect("cleanup");
+
+        let odd = bytes.get(1..).expect("one pad byte");
+        assert_eq!(odd.as_ptr() as usize % 2, 1, "misalignment");
+        // SAFETY: `write` just produced these bytes.
+        let held: Mapped<CardDb, AlignedVec> = unsafe { Mapped::from_bytes(odd) }.expect("bytes");
+        let body = held.map.as_ptr() as usize + HEADER;
+        assert_eq!(body % 16, 0, "misalignment");
+        assert!(held.root() == &db, "bytes don't match db");
     }
 
     #[test]
