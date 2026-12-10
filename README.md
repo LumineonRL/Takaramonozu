@@ -108,13 +108,13 @@ I reran this at 2 million trials each and the results are not as even as I thoug
 | amplify-encore-scorers | 1,965,422 | 1,966,445 | -0.052% | -2.7 | 0.0017 | 0.008 | +0.16% / -0.07% / +0.01% |
 | combo-fevers | 3,185,938 | 3,186,129 | -0.006% | -1.7 | 0.0010 | 0.294 | +0.01% / -0.01% / -0.02% |
 | healers-heal-sis | 2,894,215 | 2,894,634 | -0.014% | -1.7 | 0.0013 | 0.058 | -0.08% / -0.03% / -0.01% |
-| nine-psus | 2,488,232 | 2,488,599 | -0.015% | -5.2 | 0.0025 | 0.000 | -0.01% / -0.01% / -0.02% |
+| nine-psus | 2,488,232 | 2,488,599 | -0.015% | -5.2 | 0.0025 | 1.06e-5 | -0.01% / -0.01% / -0.02% |
 | parity-scorers | 1,132,425 | 1,132,661 | -0.021% | -2.4 | 0.0012 | 0.134 | -0.04% / -0.02% / -0.03% |
-| scorer-sru | 1,805,076 | 1,806,927 | -0.102% | -11.4 | 0.0051 | 0.000 | -0.10% / -0.11% / -0.10% |
+| scorer-sru | 1,805,076 | 1,806,927 | -0.102% | -11.4 | 0.0051 | 1.89e-23 | -0.10% / -0.11% / -0.10% |
 | scorers | 2,784,948 | 2,785,117 | -0.006% | -0.9 | 0.0006 | 0.887 | -0.05% / -0.00% / +0.01% |
 | spark-encore | 883,235 | 883,701 | -0.053% | -2.6 | 0.0014 | 0.036 | +0.32% / -0.05% / +0.00% |
 | star-notes | 1,779,230 | 1,779,502 | -0.015% | -2.1 | 0.0015 | 0.029 | -0.04% / -0.01% / +0.01% |
-| time-triggers | 1,100,547 | 1,101,051 | -0.046% | -5.7 | 0.0035 | 0.000 | +0.00% / -0.06% / -0.03% |
+| time-triggers | 1,100,547 | 1,101,051 | -0.046% | -5.7 | 0.0035 | 7.35e-11 | +0.00% / -0.06% / -0.03% |
 
 While the means themselves look to be within noise of each other just by inspection of the two relative to each other and one may go "with a large enough sample size you'll always find a statistically significant difference, you ran this for 2 million trials each, after all!", I think there's more going on here. Note the gap and z-score columns. Takaramonozu comes out below Burrito on *every single one of them*. This gap comes entirely from Burrito not flooring the value of each note tap and instead keeping it as a float.
 
