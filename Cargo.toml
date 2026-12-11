@@ -39,6 +39,10 @@ inherits = "release"
 debug = "line-tables-only"
 strip = false
 
+[profile.wasm]
+inherits = "release"
+strip = "debuginfo"
+
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 restriction = { level = "warn", priority = -1 }
