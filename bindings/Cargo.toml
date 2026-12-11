@@ -1,0 +1,17 @@
+[package]
+name = "bindings"
+rust-version.workspace = true
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+bench = false
+
+[dependencies]
+simulator = { workspace = true }
+rkyv = { workspace = true }
+wasm-bindgen = { workspace = true }
+
+[lints]
+workspace = true
