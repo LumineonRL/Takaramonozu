@@ -2,7 +2,7 @@ use core::fmt;
 
 use rkyv::{Archive, Deserialize, Serialize};
 
-use crate::archive::{Kind, portable};
+use crate::archive::{Kind, portable, row_index};
 use crate::card::CardId;
 use crate::scalar::{Centi, CharacterId, Ms, Pct, Stats};
 use crate::skill::{self, MAX_BASE_LEVEL, SkillEffect, TRIGGER_ROWS, TargetId};
@@ -127,17 +127,15 @@ pub trait AccessoryRows {
 
     #[inline]
     #[must_use]
-    #[expect(clippy::arithmetic_side_effects, reason = "u32 + u8; see `archive`'s usize assert")]
     fn payload(&self, def: &AccessorySkillDef, level: u8) -> (Centi, Ms) {
-        self.payload_row(def.payload as usize + level.min(def.rows).saturating_sub(1) as usize)
+        self.payload_row(row_index(def.payload, u32::from(level.min(def.rows).saturating_sub(1))))
     }
 
     #[inline]
     #[must_use]
     #[expect(clippy::indexing_slicing, reason = "`push` allocated TRIGGER_ROWS at `def.trigger`")]
-    #[expect(clippy::arithmetic_side_effects, reason = "u32 + u8; see `archive`'s usize assert")]
     fn chance(&self, def: &AccessorySkillDef, level: u8) -> Pct {
-        self.chances()[def.trigger as usize + level.min(TRIGGER_ROWS).saturating_sub(1) as usize]
+        self.chances()[row_index(def.trigger, u32::from(level.min(TRIGGER_ROWS).saturating_sub(1)))]
     }
 }
 
@@ -196,9 +194,8 @@ pub trait StatRows {
     #[inline]
     #[must_use]
     #[expect(clippy::indexing_slicing, reason = "`push` allocated STAT_ROWS at this offset")]
-    #[expect(clippy::arithmetic_side_effects, reason = "u16 + u8; see `archive`'s usize assert")]
     fn get(&self, id: StatsId, level: u8) -> Stats {
-        self.rows()[id.0 as usize + level.min(STAT_ROWS).saturating_sub(1) as usize]
+        self.rows()[row_index(u32::from(id.0), u32::from(level.min(STAT_ROWS).saturating_sub(1)))]
     }
 }
 

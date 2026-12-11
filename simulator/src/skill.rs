@@ -15,7 +15,7 @@ use core::num::{NonZeroU8, NonZeroU16};
 
 use rkyv::{Archive, Deserialize, Serialize};
 
-use crate::archive::portable;
+use crate::archive::{portable, row_index};
 use crate::scalar::{Centi, CharacterSet, Ms, Pct};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -247,18 +247,17 @@ pub trait SkillRows {
     /// top of a base 8, so requests up to 24 arrive here and clamp.
     #[inline]
     #[must_use]
-    #[expect(clippy::arithmetic_side_effects, reason = "u32 + u8; see `archive`'s usize assert")]
     fn payload(&self, def: &SkillDef, level: u8) -> (Centi, Ms) {
-        self.payload_row(def.payload as usize + level.min(def.rows).saturating_sub(1) as usize)
+        self.payload_row(row_index(def.payload, u32::from(level.min(def.rows).saturating_sub(1))))
     }
 
     /// `level` is the card's own level, 1..=8.
     #[inline]
     #[must_use]
     #[expect(clippy::indexing_slicing, reason = "`push` allocated TRIGGER_ROWS at `def.trigger`")]
-    #[expect(clippy::arithmetic_side_effects, reason = "u32 + u8; see `archive`'s usize assert")]
     fn trigger(&self, def: &SkillDef, level: u8) -> Trigger {
-        self.triggers()[def.trigger as usize + level.min(TRIGGER_ROWS).saturating_sub(1) as usize]
+        let step = level.min(TRIGGER_ROWS).saturating_sub(1);
+        self.triggers()[row_index(def.trigger, u32::from(step))]
     }
 }
 

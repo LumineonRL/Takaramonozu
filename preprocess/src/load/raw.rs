@@ -4,7 +4,6 @@
 use std::collections::{BTreeMap, HashMap};
 
 use serde::Deserialize;
-use serde::de::IgnoredAny;
 use simulator::card::{CardId, LeaderSkillId};
 use simulator::scalar::Roster;
 use simulator::sis::SisId;
@@ -69,9 +68,6 @@ pub struct RawStats {
     pub hp: u8,
     pub sis_base: u8,
     pub sis_max: u8,
-    // Image is a TODO item for the eventual frontend, but has
-    // no bearing on the simulator itself.
-    pub image: IgnoredAny,
 }
 
 #[derive(Deserialize, Debug)]

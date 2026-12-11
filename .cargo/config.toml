@@ -1,5 +1,8 @@
 [build]
 rustflags = ["-C", "target-cpu=native"]
 
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-cpu=generic"]
+
 [registry]
 global-min-publish-age = "7 days"

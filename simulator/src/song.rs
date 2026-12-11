@@ -1,6 +1,6 @@
 use rkyv::{Archive, Deserialize, Serialize};
 
-use crate::archive::{Kind, portable};
+use crate::archive::{Kind, portable, row_index};
 use crate::scalar::{Attribute, CharacterSet};
 use crate::skill::{self, TargetId, Targets};
 
@@ -272,9 +272,8 @@ pub trait ChartRows {
 
     #[must_use]
     #[expect(clippy::indexing_slicing, reason = "`push` allocated `len` at `start`")]
-    #[expect(clippy::arithmetic_side_effects, reason = "u32 + u32; see `archive`'s usize assert")]
     fn stream(&self, chart: &Chart) -> (&[Time], &[Event]) {
-        let range = chart.start as usize..chart.start as usize + chart.len as usize;
+        let range = chart.start as usize..row_index(chart.start, chart.len);
         (&self.times()[range.clone()], &self.events()[range])
     }
 }

@@ -173,7 +173,22 @@ macro_rules! portable {
 }
 
 const _: () = assert!(cfg!(target_endian = "little"), "the archive is host-endian");
-const _: () = assert!(size_of::<usize>() >= 8, "arena offsets assume a 64-bit usize");
+const _: () = assert!(size_of::<usize>() >= 4, "arena rows need a 32-bit usize");
+
+/// For 64-bit builds aka not wasm why else would you be on 32 bits
+#[cfg(target_pointer_width = "64")]
+#[inline(always)]
+#[expect(clippy::arithmetic_side_effects, reason = "u32 + u32 <= 64-bit usize")]
+pub(crate) const fn row_index(base: u32, step: u32) -> usize {
+    base as usize + step as usize
+}
+
+/// For 32-bit aka wasm.
+#[cfg(not(target_pointer_width = "64"))]
+#[inline(always)]
+pub(crate) const fn row_index(base: u32, step: u32) -> usize {
+    base.saturating_add(step) as usize
+}
 
 pub(crate) use portable;
 
