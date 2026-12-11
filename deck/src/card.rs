@@ -278,6 +278,34 @@ impl Deck {
         self.entries.add(cards, entry)
     }
 
+    /// I need default values for the frontend to use when a card is selected.
+    /// Unidolized assuming it can be unidolized,
+    /// default max level (this just means idolized URs are 100, not 500). Yes, I wrote "it's x, not y", Deal with it.
+    /// base SIS
+    /// sl 1
+    ///
+    /// # Errors
+    /// An unknown card or an already full deck.
+    pub fn add_default(
+        &mut self,
+        cards: &CardDb,
+        card_id: CardId,
+    ) -> Result<(EntryId, Repairs), Vec<Problem>> {
+        let at = cards.index(card_id).map(|at| usize::from(at.0));
+        let Some(meta) = at.and_then(|i| cards.meta.get(i)) else {
+            return Err(vec![Problem::UnknownCard]);
+        };
+        let idolized = meta.is_promo;
+        let form = if idolized {
+            Form::Idolized
+        } else {
+            Form::Unidolized
+        };
+        let sis_slots = per_form(meta.sis_base, form);
+        let (skill_level, cap_level) = (skill_level::default(), default_idolized_ur_level_cap());
+        self.add(cards, card_id, idolized, skill_level, sis_slots, cap_level)
+    }
+
     #[must_use]
     pub fn base_stats(&self, id: EntryId, cards: &CardDb, caps: &LevelCaps) -> Option<[u32; 3]> {
         let entry = self.get(id)?;
@@ -600,6 +628,25 @@ pub(crate) mod tests {
         let (promo, repairs) = d.add(&db, CardId(2), false, 1, 8, 100).unwrap();
         assert!(repairs.contains(Repair::Idolized));
         assert_eq!(d.get(promo).and_then(DeckEntry::hp).map(NonZeroU8::get), Some(6));
+    }
+
+    #[test]
+    fn check_add_default() {
+        let (mut db, mut d) = (cards(), deck());
+        // Card 2 pre-idolized, check that it gets set to idolized.
+        db.meta[1].sis_base = [2, 3];
+
+        let fields = |e: DeckEntry| (e.form(), e.skill_level(), e.sis_slots(), e.cap_level());
+        for (card_id, want) in
+            [(1, (Form::Unidolized, 1, 4, 100)), (2, (Form::Idolized, 1, 3, 100))]
+        {
+            let (id, repairs) = d.add_default(&db, CardId(card_id)).unwrap();
+            assert!(repairs.is_empty(), "card {card_id}");
+            assert_eq!(d.get(id).map(fields), Some(want), "card {card_id}");
+        }
+
+        assert_eq!(d.add_default(&db, CardId(3)), Err(vec![Problem::UnknownCard]));
+        assert_eq!(d.len(), 2);
     }
 
     #[test]
