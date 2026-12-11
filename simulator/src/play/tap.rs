@@ -395,7 +395,7 @@ mod tests {
     fn check_no_team_reaches_max_strength() {
         let ceil = |x: u64, milli: u64| (x * milli).div_ceil(1000);
         // Card with the highest main attribute stat +, the non-promo level-500 cap bonus + `MAX_GALLERY`.
-        let base = 8940 + 12_450 + 50_000;
+        let base = 8940 + 12_450 + 5002;
         // Accessory with the highest stat.
         let worn = base + 8442;
         // Every SIS boost all at once. This is one of the impossible parts since you can't actually
@@ -410,7 +410,7 @@ mod tests {
         // Then apply perfect lock tap bonus (1.08x) and Trick SIS bonus (1.33x to param)
         let lane = led + 2 * ceil(led, 3850) + ceil(led, 330);
         let team = 9 * lane;
-        assert_eq!(team, 24_396_705); // add it all up and this is what it comes out to
+        assert_eq!(team, 10_339_911); // add it all up and this is what it comes out to
         assert!(team * 50 < u64::from(super::MAX_STRENGTH), "{}", super::MAX_STRENGTH); // and it's still waaaay under the max.
 
         // The above didn't account for overheal hearts, but it's still safe with those included as well.

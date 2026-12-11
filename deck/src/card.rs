@@ -17,15 +17,13 @@ use crate::skill_level;
 /// number smaller but it needs to be at least somewhat realistic
 pub const MAX_CARDS: usize = 300;
 
-/// Real talk I have no idea what the Gallery actually capped out at
-/// by EoS. TODO: What is the max possible gallery.
-#[expect(
-    clippy::doc_markdown,
-    reason = "It was about 5x more effort to write
-this exception than to just put backticks around EoS like clippy wanted, but
-I need to stand my ground. EoS does not need backticks. It is not an item."
-)]
-pub const MAX_GALLERY: u32 = 50_000;
+/// Not 1000% sure that this is the true max, but I summed up every gallery bonus in the game's
+/// db, and even made a few generous assumptions. Came out to 5002 smile, 4848 pure, 4994 cool.
+/// Absolutely does not seem worth it to make different caps per stat, so 5002 for all of them.
+/// Burrito defaults this to [3994, 3834, 3992] (but allows users to enter literally any real number)
+/// There's a CODE GEASS entry that gives 1008 smile in the db which explains the difference so maybe
+/// that just came really late in the game's life and Burrito never updated the defaults afterwards?
+pub const MAX_GALLERY: u32 = 5002;
 
 /// You may be wondering where every non-UR and non-idolized level caps are.
 /// Simple - They don't matter :) Only idolized URs can have cap increases.
@@ -316,7 +314,7 @@ impl Deck {
     #[expect(
         clippy::arithmetic_side_effects,
         reason = "It's a u32 even the highest stat UR at level 500 with max gallery
-        only hits like 70k."
+        only hits like 26k."
     )]
     pub fn entry_stats(
         &self,
