@@ -1,0 +1,12 @@
+// Not a real db, but the rkyvs kind of serve that role.
+
+import init, { Cards } from './wasm/bindings.js'
+
+/* `cards.rkyv` */
+export async function loadCardDb(): Promise<Cards> {
+    const [, response] = await Promise.all([init(), fetch(`${import.meta.env.BASE_URL}cards.rkyv`)])
+    if (!response.ok) {
+        throw new Error(`cards.rkyv: ${response.status}`)
+    }
+    return new Cards(new Uint8Array(await response.arrayBuffer()))
+}
