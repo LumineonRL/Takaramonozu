@@ -1,6 +1,7 @@
 //! Every card a user owns, their skill levels, their memory gallery,
 //! their level cap (if an idolized UR)
 
+use core::fmt;
 use core::num::NonZeroU8;
 
 use serde::de::{Deserializer, Error as _};
@@ -39,6 +40,18 @@ pub enum Problem {
     SisSlots,
     CapLevel,
     Full,
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::UnknownCard => "invalid card_id",
+            Self::SkillLevel => "skill level out of 1..=8",
+            Self::SisSlots => "sis slots outside of base..=max",
+            Self::CapLevel => "cap level outside 100..=500",
+            Self::Full => "deck is full",
+        })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

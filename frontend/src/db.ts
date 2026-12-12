@@ -10,3 +10,17 @@ export async function loadCardDb(): Promise<Cards> {
     }
     return new Cards(new Uint8Array(await response.arrayBuffer()))
 }
+
+export interface DeckFileEntry {
+    card_id: number
+    idolized: boolean
+    skill_level: number
+    sis_slots: number
+    cap_level: number
+}
+
+export interface DeckFile {
+    name: string
+    gallery: [number, number, number]
+    entries: DeckFileEntry[]
+}

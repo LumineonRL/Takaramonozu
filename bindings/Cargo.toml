@@ -9,6 +9,7 @@ crate-type = ["cdylib", "rlib"]
 bench = false
 
 [dependencies]
+deck = { workspace = true }
 simulator = { workspace = true }
 rkyv = { workspace = true }
 wasm-bindgen = { workspace = true }

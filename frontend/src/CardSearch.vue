@@ -4,7 +4,8 @@ import CardIcon from './CardIcon.vue'
 import type { CardRow } from './cards'
 import { ATTRIBUTES, EFFECTS, RARITIES, search, TRIGGERS } from './search'
 
-const props = defineProps<{ cards: readonly CardRow[] }>()
+const props = defineProps<{ cards: readonly CardRow[]; addable: boolean }>()
+const emit = defineEmits<{ add: [card: CardRow] }>()
 
 const LIMIT = 200
 const query = ref('')
@@ -43,6 +44,7 @@ function glossed(words: Map<string, string>): string {
         <table v-if="found.length > 0">
             <thead>
                 <tr>
+                    <th v-if="addable"></th>
                     <th></th>
                     <th>#</th>
                     <th>Name</th>
@@ -54,6 +56,7 @@ function glossed(words: Map<string, string>): string {
             </thead>
             <tbody>
                 <tr v-for="card in found.slice(0, LIMIT)" :key="card.card_id">
+                    <td v-if="addable"><button type="button" @click="emit('add', card)">Add</button></td>
                     <td><CardIcon :card="card" idolized /></td>
                     <td>{{ card.card_id }}</td>
                     <td>{{ card.name }}</td>
