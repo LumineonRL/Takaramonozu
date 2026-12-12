@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import type { CardIndex } from './cards'
-import type { DeckFile } from './db.ts'
+import type { Choices, DeckFile } from './db.ts'
 import { Cards, Deck, initSync } from './wasm/bindings.js'
 
 const ROOT = new URL('../../', import.meta.url)
@@ -73,4 +73,51 @@ test('reject invalid id', () => {
         throws(() => deck.add_default(cards, id), /invalid card_id/, String(id))
     }
     equal(deck.len(), 0)
+})
+
+const choices = (id: number) => JSON.parse(cards.choices(id)) as Choices
+
+test('choice defaults', () => {
+    for (const card of index.cards.slice(0, 400)) {
+        const deck = new Deck('defaults')
+        deck.add_default(cards, card.card_id)
+        const { card_id: _, ...added } = entries(deck)[0]!
+        deepStrictEqual(added, choices(card.card_id).default, String(card.card_id))
+    }
+})
+
+test('promo defaults', () => {
+    const promo = index.cards.find((card) => card.promo && card.rarity === 'UR')!
+    const c = choices(promo.card_id)
+    equal(c.unidolized, false)
+    deepStrictEqual(c.cap_level, [100, 500])
+    deepStrictEqual(c.skill_level, [1, 8])
+})
+
+test('SL and sis bounds are validated', () => {
+    const c = choices(64)
+    const [, [, slots]] = c.sis_slots
+    const deck = new Deck('picks')
+    equal(deck.add(cards, 64, true, 8, slots, 100), 0)
+    deepStrictEqual(entries(deck)[0], { card_id: 64, idolized: true, skill_level: 8, sis_slots: slots, cap_level: 100 })
+    throws(() => deck.add(cards, 64, true, 9, slots, 100), /skill level out of 1\.\.=8/)
+    throws(() => deck.add(cards, 64, true, 8, slots + 1, 100), /sis slots/)
+    throws(() => deck.add(cards, 64, true, 8.5, slots, 100), /skill level/)
+    throws(() => deck.add(cards, 64, true, NaN, NaN, 100), /skill level.*, sis slots/)
+    equal(deck.len(), 1)
+})
+
+test('Idolized UR level cap', () => {
+    const ur = index.cards.find((card) => card.rarity === 'UR' && !card.promo)!
+    const [, [base]] = choices(ur.card_id).sis_slots
+    const deck = new Deck('cap')
+    deck.add(cards, ur.card_id, true, 1, base, 500)
+    equal(entries(deck)[0]?.cap_level, 500)
+    throws(() => deck.add(cards, ur.card_id, true, 1, base, 501), /cap level/)
+    throws(() => deck.add(cards, ur.card_id, true, 1, base, 65536 + 300), /cap level/)
+})
+
+test('reject invalid card', () => {
+    throws(() => cards.choices(0), /invalid card_id/)
+    throws(() => cards.choices(65536 + 64), /invalid card_id/)
 })

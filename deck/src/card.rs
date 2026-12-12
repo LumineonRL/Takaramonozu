@@ -248,6 +248,55 @@ impl Entry for DeckEntry {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+pub struct Choices {
+    pub unidolized: bool,
+    pub skill_level: [u8; 2],
+    pub sis_slots: [[u8; 2]; 2],
+    pub cap_level: Option<[u16; 2]>,
+    pub default: Picks,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+pub struct Picks {
+    pub idolized: bool,
+    pub skill_level: u8,
+    pub sis_slots: u8,
+    pub cap_level: u16,
+}
+
+impl Choices {
+    #[must_use]
+    pub fn of(cards: &CardDb, card_id: CardId) -> Option<Self> {
+        let i = usize::from(cards.index(card_id)?.0);
+        let (card, meta) = cards.cards.get(i).zip(cards.meta.get(i))?;
+        let skill_max = if card.skill.is_some() {
+            skill_level::MAX_LEVEL
+        } else {
+            skill_level::MIN_LEVEL
+        };
+        let slots = |form| [per_form(meta.sis_base, form), per_form(meta.sis_max, form)];
+        let form = if meta.is_promo {
+            Form::Idolized
+        } else {
+            Form::Unidolized
+        };
+        Some(Self {
+            unidolized: !meta.is_promo,
+            skill_level: [skill_level::MIN_LEVEL, skill_max],
+            sis_slots: [slots(Form::Unidolized), slots(Form::Idolized)],
+            cap_level: (meta.rarity == Rarity::UR)
+                .then_some([level_cap::MIN_LEVEL, level_cap::MAX_LEVEL]),
+            default: Picks {
+                idolized: meta.is_promo,
+                skill_level: skill_level::default(),
+                sis_slots: per_form(meta.sis_base, form),
+                cap_level: default_idolized_ur_level_cap(),
+            },
+        })
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Deck {
     pub name: String,
@@ -302,19 +351,10 @@ impl Deck {
         cards: &CardDb,
         card_id: CardId,
     ) -> Result<(EntryId, Repairs), Vec<Problem>> {
-        let at = cards.index(card_id).map(|at| usize::from(at.0));
-        let Some(meta) = at.and_then(|i| cards.meta.get(i)) else {
+        let Some(d) = Choices::of(cards, card_id).map(|c| c.default) else {
             return Err(vec![Problem::UnknownCard]);
         };
-        let idolized = meta.is_promo;
-        let form = if idolized {
-            Form::Idolized
-        } else {
-            Form::Unidolized
-        };
-        let sis_slots = per_form(meta.sis_base, form);
-        let (skill_level, cap_level) = (skill_level::default(), default_idolized_ur_level_cap());
-        self.add(cards, card_id, idolized, skill_level, sis_slots, cap_level)
+        self.add(cards, card_id, d.idolized, d.skill_level, d.sis_slots, d.cap_level)
     }
 
     #[must_use]

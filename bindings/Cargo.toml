@@ -12,6 +12,7 @@ bench = false
 deck = { workspace = true }
 simulator = { workspace = true }
 rkyv = { workspace = true }
+serde_json = { workspace = true }
 wasm-bindgen = { workspace = true }
 
 [lints]

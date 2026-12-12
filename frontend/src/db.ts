@@ -24,3 +24,15 @@ export interface DeckFile {
     gallery: [number, number, number]
     entries: DeckFileEntry[]
 }
+
+export type Picks = Omit<DeckFileEntry, 'card_id'>
+
+export interface Choices {
+    unidolized: boolean
+    skill_level: [number, number]
+    /** [base, max], unidolized, idolized. */
+    sis_slots: [[number, number], [number, number]]
+    /** Only shows if idolized and UR. */
+    cap_level: [number, number] | null
+    default: Picks
+}
