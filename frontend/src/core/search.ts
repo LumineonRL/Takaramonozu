@@ -1,4 +1,4 @@
-import type { Attribute, CardRow, Effect, Rarity, Trigger } from './cards'
+import type { Attribute, CardRow, Effect, Rarity, Trigger } from '../database/cards'
 
 export const RARITIES = new Map<string, Rarity>([
     ['n', 'N'],

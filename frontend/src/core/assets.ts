@@ -1,4 +1,4 @@
-import type { Attribute, Rarity } from './cards'
+import type { Attribute, Rarity } from '../database/cards'
 
 const ASSETS = 'https://lumineonrl.github.io/takaramonozu-assets'
 

@@ -1,6 +1,6 @@
 // Not a real db, but the rkyvs kind of serve that role.
 
-import init, { Cards } from './wasm/bindings.js'
+import init, { Cards } from '../wasm/bindings.js'
 
 /* `cards.rkyv` */
 export async function loadCardDb(): Promise<Cards> {

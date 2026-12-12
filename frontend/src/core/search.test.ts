@@ -1,7 +1,7 @@
 import { deepStrictEqual } from 'node:assert'
 import { test } from 'node:test'
 
-import type { CardRow } from './cards'
+import type { CardRow } from '../database/cards'
 import { search } from './search.ts'
 
 const CARDS: CardRow[] = [

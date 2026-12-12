@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import CardIcon from './CardIcon.vue'
-import type { CardRow } from './cards'
-import type { Choices, Picks } from './db'
+import type { CardRow } from '../database/cards'
+import type { Choices, Picks } from '../database/db'
 
 const props = defineProps<{ card: CardRow; choices: Choices; error?: string }>()
 const emit = defineEmits<{ add: [picks: Picks]; edit: []; cancel: [] }>()

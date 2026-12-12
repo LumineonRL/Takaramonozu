@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
-import AddDialog from './AddDialog.vue'
-import CardSearch from './CardSearch.vue'
-import DeckEntries from './DeckEntries.vue'
-import { loadCards, type CardIndex, type CardRow } from './cards'
-import { loadCardDb, type Choices, type DeckFile, type DeckFileEntry, type Picks } from './db'
+import AddDialog from './components/AddDialog.vue'
+import CardSearch from './components/CardSearch.vue'
+import DeckEntries from './components/DeckEntries.vue'
+import { loadCards, type CardIndex, type CardRow } from './database/cards'
+import { loadCardDb, type Choices, type DeckFile, type DeckFileEntry, type Picks } from './database/db'
 import { Deck, type Cards } from './wasm/bindings.js'
 
 const index = ref<CardIndex>()

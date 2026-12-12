@@ -6,9 +6,9 @@ import { test } from 'node:test'
 
 import type { CardIndex } from './cards'
 import type { Choices, DeckFile } from './db.ts'
-import { Cards, Deck, initSync } from './wasm/bindings.js'
+import { Cards, Deck, initSync } from '../wasm/bindings.js'
 
-const ROOT = new URL('../../', import.meta.url)
+const ROOT = new URL('../../../', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, ROOT))
 
 initSync({ module: read('frontend/src/wasm/bindings_bg.wasm') })

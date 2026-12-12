@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { cardIcon, frameBackground, frameBadge } from './assets'
-import type { CardRow } from './cards'
+import { cardIcon, frameBackground, frameBadge } from '../core/assets'
+import type { CardRow } from '../database/cards'
 
 defineProps<{ card: CardRow; idolized: boolean }>()
 </script>

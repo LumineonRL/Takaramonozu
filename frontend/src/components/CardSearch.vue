@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import CardIcon from './CardIcon.vue'
-import type { CardRow } from './cards'
-import { ATTRIBUTES, EFFECTS, RARITIES, search, TRIGGERS } from './search'
+import type { CardRow } from '../database/cards'
+import { ATTRIBUTES, EFFECTS, RARITIES, search, TRIGGERS } from '../core/search'
 
 const props = defineProps<{ cards: readonly CardRow[]; addable: boolean }>()
 const emit = defineEmits<{ add: [card: CardRow] }>()

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import CardIcon from './CardIcon.vue'
-import type { CardRow } from './cards'
-import type { DeckFileEntry } from './db'
+import type { CardRow } from '../database/cards'
+import type { DeckFileEntry } from '../database/db'
 
 const props = defineProps<{ entries: readonly DeckFileEntry[]; cards: ReadonlyMap<number, CardRow> }>()
 
