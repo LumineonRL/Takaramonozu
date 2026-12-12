@@ -58,7 +58,7 @@ test('promos preidolized', () => {
 
 test('rejections', () => {
     const deck = new Deck('bad')
-    throws(() => deck.add_default(cards, 0), /no such card_id/)
+    throws(() => deck.add_default(cards, 0), /invalid card_id/)
     for (let i = 0; i < 300; i++) {
         deck.add_default(cards, 64)
     }

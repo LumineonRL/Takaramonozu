@@ -6,40 +6,79 @@ import type { DeckFileEntry } from './db'
 
 const props = defineProps<{ entries: readonly DeckFileEntry[]; cards: ReadonlyMap<number, CardRow> }>()
 
-const rows = computed(() => props.entries.map((entry) => ({ entry, card: props.cards.get(entry.card_id) })))
+const tiles = computed(() =>
+    props.entries.map((entry) => {
+        const card = props.cards.get(entry.card_id)
+        return { entry, card, title: describe(entry, card) }
+    }),
+)
+
+function describe(entry: DeckFileEntry, card: CardRow | undefined): string {
+    const form = entry.idolized ? 'idolized' : 'unidolized'
+    const skill = card?.effect ? `, skill level ${entry.skill_level}` : ''
+    return `${card?.name ?? `#${entry.card_id}`}: ${form}${skill}, ${entry.sis_slots} SIS slots, cap level ${entry.cap_level}`
+}
 </script>
 
 <template>
-    <table>
-        <thead>
-            <tr>
-                <th></th>
-                <th>Name</th>
-                <th>Form</th>
-                <th>Skill level</th>
-                <th>SIS slots</th>
-                <th>Cap level</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr v-for="({ entry, card }, i) in rows" :key="i">
-                <td><CardIcon v-if="card" :card="card" :idolized="entry.idolized" /></td>
-                <td>{{ card?.name ?? `#${entry.card_id}` }}</td>
-                <td>{{ entry.idolized ? 'Idolized' : 'Unidolized' }}</td>
-                <td>{{ entry.skill_level }}</td>
-                <td>{{ entry.sis_slots }}</td>
-                <td>{{ entry.cap_level }}</td>
-            </tr>
-        </tbody>
-    </table>
+    <ul>
+        <li v-for="({ entry, card, title }, i) in tiles" :key="i" :title="title" :aria-label="title">
+            <CardIcon v-if="card" :card="card" :idolized="entry.idolized" />
+            <span v-else class="missing">#{{ entry.card_id }}</span>
+            <span class="corner" aria-hidden="true">
+                <span v-if="entry.cap_level !== 100" class="tag">{{ entry.cap_level }}</span>
+                <span v-if="card?.effect" class="tag">{{ entry.skill_level }}</span>
+            </span>
+            <span v-if="entry.sis_slots > 0" class="tag bottom" aria-hidden="true">{{ entry.sis_slots }} SIS</span>
+        </li>
+    </ul>
 </template>
 
 <style scoped>
-th {
-    text-align: left;
+ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0 0 1em;
+    padding: 0;
+    list-style: none;
 }
-td,
-th {
-    padding-right: 1em;
+li {
+    position: relative;
+    width: 64px;
+    height: 64px;
+}
+.missing {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+}
+.corner {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+.tag {
+    padding: 0 3px;
+    font-size: 10px;
+    line-height: 12px;
+    white-space: nowrap;
+    color: #fff;
+    background: rgb(0 0 0 / 75%);
+}
+.corner .tag {
+    border-bottom-left-radius: 2px;
+}
+.bottom {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    border-top-left-radius: 2px;
+    border-top-right-radius: 2px;
+    transform: translateX(-50%);
 }
 </style>
