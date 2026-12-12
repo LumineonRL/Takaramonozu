@@ -65,3 +65,12 @@ test('rejections', () => {
     throws(() => deck.add_default(cards, 64), /deck is full/)
     equal(deck.len(), 300)
 })
+
+// Should never actually happen in the first place buttttt can never be too safe.
+test('reject invalid id', () => {
+    const deck = new Deck('wrap')
+    for (const id of [65536 + 64, -65536 + 64, -1, 64.5, NaN, Infinity]) {
+        throws(() => deck.add_default(cards, id), /invalid card_id/, String(id))
+    }
+    equal(deck.len(), 0)
+})

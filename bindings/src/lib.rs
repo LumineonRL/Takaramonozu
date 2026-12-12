@@ -49,7 +49,10 @@ impl Deck {
 
     /// # Errors
     /// unknown card, full deck
-    pub fn add_default(&mut self, cards: &Cards, card_id: u16) -> Result<usize, JsError> {
+    pub fn add_default(&mut self, cards: &Cards, card_id: f64) -> Result<usize, JsError> {
+        let Some(card_id) = whole_u16(card_id) else {
+            return Err(JsError::new(&Problem::UnknownCard.to_string()));
+        };
         match self.0.add_default(&cards.0, CardId(card_id)) {
             Ok((id, _)) => Ok(id.index()),
             Err(problems) => Err(JsError::new(&words(&problems))),
@@ -75,4 +78,28 @@ impl Deck {
 
 fn words(problems: &[Problem]) -> String {
     problems.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+}
+
+/// What do you mean JS doesn't have a u16!? `card_id` is a u16, so if a user
+/// for some unintelligable reason, edited their deck json file to have an id
+/// that's not a valid u16, JS would smile and go "okay!" even though it's an
+/// invalid id. This prevents js from ever receiving the number in the first place.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "js was a mistake.")]
+fn whole_u16(n: f64) -> Option<u16> {
+    (n.fract() == 0.0 && (0.0..=f64::from(u16::MAX)).contains(&n)).then_some(n as u16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::whole_u16;
+
+    #[test]
+    fn check_valid_u16_at_boundry() {
+        assert_eq!(whole_u16(0.0), Some(0));
+        assert_eq!(whole_u16(64.0), Some(64));
+        assert_eq!(whole_u16(65_535.0), Some(u16::MAX));
+        for bad in [65_536.0, 65_600.0, -1.0, -65_472.0, 64.5, f64::NAN, f64::INFINITY] {
+            assert_eq!(whole_u16(bad), None, "{bad}");
+        }
+    }
 }
