@@ -1,9 +1,10 @@
 //! Needed to access `simulator` and `deck` in a browser.
 
-use deck::card::{self, Choices, Gallery, Problem};
-use deck::manager::{EntryId, Manager as _, Repairs};
+use deck::card::{self, Choices, Gallery, Problem, Repair};
+use deck::manager::{EntryId, Loaded, Manager as _, Repairs};
 use rkyv::rancor;
 use rkyv::util::AlignedVec;
+use serde::Serialize;
 use simulator::archive::Mapped;
 use simulator::card::{CardDb, CardId};
 use wasm_bindgen::prelude::*;
@@ -53,6 +54,15 @@ impl Deck {
     #[must_use]
     pub fn new(name: String) -> Self {
         Self(card::Deck::new(name, Gallery::default()))
+    }
+
+    /// # Errors
+    /// Invalid deck file, invalid json, invalid gallery.
+    /// Invalid idolization/SIS/SL/level cap is not an error - they just get defaulted.
+    pub fn parse(cards: &Cards, json: &str) -> Result<LoadedDeck, JsError> {
+        let loaded = card::Deck::parse(json.as_bytes(), &cards.0)?;
+        let report = serde_json::to_string(&Report::of(&loaded))?;
+        Ok(LoadedDeck { deck: loaded.value, report })
     }
 
     /// # Errors
@@ -138,6 +148,68 @@ impl Deck {
     /// Honestly no idea. Maybe a serialization issue somehow?
     pub fn to_json(&self) -> Result<String, JsError> {
         Ok(String::from_utf8(self.0.to_json()?)?)
+    }
+}
+
+#[wasm_bindgen]
+pub struct LoadedDeck {
+    deck: card::Deck,
+    report: String,
+}
+
+#[wasm_bindgen]
+impl LoadedDeck {
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn report(&self) -> String {
+        self.report.clone()
+    }
+
+    #[must_use]
+    pub fn into_deck(self) -> Deck {
+        Deck(self.deck)
+    }
+}
+
+#[derive(Serialize)]
+struct Report {
+    repaired: Vec<RepairedRow>,
+    rejected: Vec<RejectedRow>,
+}
+
+#[derive(Serialize)]
+struct RepairedRow {
+    row: usize,
+    id: usize,
+    card_id: u16,
+    repairs: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct RejectedRow {
+    row: usize,
+    card_id: u16,
+    problems: Vec<String>,
+}
+
+impl Report {
+    fn of(loaded: &Loaded<card::Deck>) -> Self {
+        let repaired = loaded.repaired.iter().filter_map(|r| {
+            let entry = loaded.value.get(r.id)?;
+            let repairs = Repair::ALL.into_iter().filter(|&f| r.repairs.contains(f));
+            Some(RepairedRow {
+                row: r.row,
+                id: r.id.index(),
+                card_id: entry.card_id().0,
+                repairs: repairs.map(|f| f.to_string()).collect(),
+            })
+        });
+        let rejected = loaded.rejected.iter().map(|r| RejectedRow {
+            row: r.row,
+            card_id: r.entry.card_id().0,
+            problems: r.problems.iter().map(ToString::to_string).collect(),
+        });
+        Self { repaired: repaired.collect(), rejected: rejected.collect() }
     }
 }
 

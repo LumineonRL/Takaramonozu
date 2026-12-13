@@ -1,11 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, useTemplateRef } from 'vue'
 import CardSearch from './components/CardSearch.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import DeckEntries from './components/DeckEntries.vue'
 import EntryDialog from './components/EntryDialog.vue'
+import LoadReport from './components/LoadReport.vue'
 import { loadCards, type CardIndex, type CardRow } from './database/cards'
-import { loadCardDb, readEntries, type Choices, type DeckRow, type Picks } from './database/db'
+import {
+    loadCardDb,
+    parseDeck,
+    readEntries,
+    type Choices,
+    type DeckRow,
+    type LoadReport as Report,
+    type Picks,
+} from './database/db'
 import { Deck, type Cards } from './wasm/bindings.js'
 
 const index = ref<CardIndex>()
@@ -63,6 +72,7 @@ function openEdit(row: DeckRow) {
 // These are specific to changing and saving and removing cards. At least for now. Maybe I bust out some OOP
 // and make an abstract Manager that supplies stubs for these functions that deck/acc/sis each implement on their own.
 // Eh abstraction can come later.
+// Edit: We might be fine.
 function change(apply: (deck: Deck, db: Cards) => void) {
     if (!db.value || !deck.value) {
         return
@@ -96,31 +106,63 @@ function remove() {
     }
 }
 
-const confirming = shallowRef<{ message: string; action: string; next: Deck }>()
+const loadNotice = ref<{ file: string; loaded?: number; report?: Report; error?: string }>()
+const confirming = shallowRef<{ message: string; action: string; answer: (yes: boolean) => void }>()
 
-function replaceDeck(next: Deck, message: string, action: string) {
-    if (entries.value.length > 0) {
-        confirming.value = { message, action, next }
-    } else {
-        swap(next)
-    }
+function ask(message: string, action: string): Promise<boolean> {
+    return new Promise((resolve) => {
+        confirming.value = {
+            message,
+            action,
+            answer: (yes) => {
+                confirming.value = undefined
+                resolve(yes)
+            },
+        }
+    })
 }
 
-function swap(next: Deck) {
+async function replaceDeck(next: Deck, message: string, action: string): Promise<boolean> {
+    if (entries.value.length > 0 && !(await ask(message, action))) {
+        next.free()
+        return false
+    }
     deck.value?.free()
     deck.value = next
     entries.value = readEntries(next)
-    confirming.value = undefined
+    loadNotice.value = undefined
+    return true
 }
 
-function keep() {
-    confirming.value?.next.free()
-    confirming.value = undefined
-}
+const cardCount = (n: number) => (n === 1 ? '1 card' : `${n} cards`)
 
 function clearDeck() {
     const n = entries.value.length
-    replaceDeck(newDeck(), `Remove ${n === 1 ? '1 card' : `all ${n} cards`} from this deck?`, 'Clear')
+    void replaceDeck(newDeck(), `Remove ${n === 1 ? '1 card' : `all ${n} cards`} from this deck?`, 'Clear')
+}
+
+const fileInput = useTemplateRef('file')
+
+async function importFile() {
+    const input = fileInput.value
+    const file = input?.files?.[0]
+    if (!input || !file || !db.value) {
+        return
+    }
+    input.value = ''
+    let parsed
+    try {
+        parsed = parseDeck(db.value, await file.text())
+    } catch (e) {
+        loadNotice.value = { file: file.name, error: words(e) }
+        return
+    }
+    const { deck: next, report } = parsed
+    const n = next.len()
+    const message = `Replace the ${cardCount(entries.value.length)} in this deck with the ${cardCount(n)} in ${file.name}?`
+    if (await replaceDeck(next, message, 'Replace')) {
+        loadNotice.value = { file: file.name, loaded: n, report }
+    }
 }
 </script>
 
@@ -130,8 +172,11 @@ function clearDeck() {
         <p v-if="dbError">{{ dbError }}</p>
         <section v-if="deck">
             <div class="actions">
+                <button type="button" @click="fileInput?.click()">Import</button>
+                <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
                 <button type="button" :disabled="entries.length === 0" @click="clearDeck">Clear deck</button>
             </div>
+            <LoadReport v-if="loadNotice" v-bind="loadNotice" :cards="byId" @dismiss="loadNotice = undefined" />
             <DeckEntries v-if="entries.length > 0" :entries="entries" :cards="byId" @pick="openEdit" />
             <p v-else>Search below to add cards.</p>
         </section>
@@ -157,8 +202,8 @@ function clearDeck() {
             v-if="confirming"
             :message="confirming.message"
             :action="confirming.action"
-            @confirm="swap(confirming.next)"
-            @cancel="keep"
+            @confirm="confirming.answer(true)"
+            @cancel="confirming.answer(false)"
         />
     </main>
 </template>

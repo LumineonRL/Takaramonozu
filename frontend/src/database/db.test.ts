@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import type { CardIndex } from './cards'
-import { readEntries, type Choices, type DeckFile } from './db.ts'
+import { parseDeck, readEntries, type Choices, type DeckFile } from './db.ts'
 import { Cards, Deck, initSync } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
@@ -13,6 +13,7 @@ const read = (path: string) => readFileSync(new URL(path, ROOT))
 
 initSync({ module: read('frontend/src/wasm/bindings_bg.wasm') })
 
+const MAX_GALLERY = 5002
 const index = JSON.parse(read('archive/cards-index.json').toString()) as CardIndex
 
 test('all cards in cards.rkyv', () => {
@@ -158,7 +159,8 @@ test('ids post removal', () => {
     equal(readEntries(deck)[1]?.skill_level, 2)
     throws(() => deck.remove(1), /no such entry/)
     throws(() => deck.edit(cards, 1, true, 1, 4, 100), /no such entry/)
-    // The lowest gap is filled first, so a new card takes the removed one's place.
+    // The lowest gaps are filled first because that's how the Rust side is set up.
+    // I think the intention was to make it easier to check that less than 300 cards were in a deck?
     equal(deck.add_default(cards, 79), 1)
     deepStrictEqual(
         readEntries(deck).map(({ card_id }) => card_id),
@@ -173,4 +175,64 @@ test('wrapping ids refused', () => {
         throws(() => deck.remove(id), /no such entry/, String(id))
     }
     equal(deck.len(), 1)
+})
+
+test('can load a deck json and write it back identically', () => {
+    const ur = index.cards.find((card) => card.rarity === 'UR' && !card.promo)!
+    const promo = index.cards.find((card) => card.promo)!
+    // Mock deck to test loading. TODO: Move outside of this function so other tests can use it.
+    const file: DeckFile = {
+        name: 'Mocki Nishikino',
+        gallery: [315, 1021, MAX_GALLERY],
+        entries: [
+            { card_id: 64, idolized: false, skill_level: 1, sis_slots: choices(64).sis_slots[0][0], cap_level: 100 },
+            { card_id: ur.card_id, idolized: true, skill_level: 8, sis_slots: choices(ur.card_id).sis_slots[1][1], cap_level: 350 },
+            { card_id: promo.card_id, idolized: true, skill_level: 3, sis_slots: choices(promo.card_id).sis_slots[1][0], cap_level: 100 },
+        ],
+    }
+    const text = JSON.stringify(file, null, 2)
+    const { deck, report } = parseDeck(cards, text)
+    deepStrictEqual(report, { repaired: [], rejected: [] })
+    equal(deck.len(), 3)
+    equal(deck.to_json(), text)
+})
+
+test('deck lodader will report rows with invalid data', () => {
+    const promo = index.cards.find((card) => card.promo)!
+    const row = (card_id: number, idolized: boolean, skill_level: number, sis_slots: number) =>
+        ({ card_id, idolized, skill_level, sis_slots, cap_level: 100 })
+    const file: DeckFile = {
+        name: 'rows',
+        gallery: [1, 2, 3],
+        entries: [
+            row(64, false, 1, choices(64).sis_slots[0][0]),
+            row(0, false, 1, 0),
+            row(promo.card_id, false, 1, choices(promo.card_id).sis_slots[1][0]),
+            row(64, false, 9, choices(64).sis_slots[0][0]),
+        ],
+    }
+    const { deck, report } = parseDeck(cards, JSON.stringify(file))
+    equal(deck.len(), 2)
+    deepStrictEqual(report, {
+        repaired: [{ row: 2, id: 1, card_id: promo.card_id, repairs: ['idolized (card ships pre-idolized)'] }],
+        rejected: [
+            { row: 1, card_id: 0, problems: ['invalid card_id'] },
+            { row: 3, card_id: 64, problems: ['skill level out of 1..=8'] },
+        ],
+    })
+    const back = JSON.parse(deck.to_json()) as DeckFile
+    deepStrictEqual([back.name, back.gallery], ['rows', [1, 2, 3]])
+})
+
+test('reject non-deck file when loading a deck', () => {
+    const entry = { card_id: 64, idolized: false, sis_slots: 1 }
+    for (const [text, why] of [
+        ['{', /EOF/],
+        [JSON.stringify({ entries: [] }), /missing field `name`/],
+        [JSON.stringify({ name: 'g', gallery: [MAX_GALLERY + 1, 0, 0], entries: [] }), new RegExp(`gallery bonus past ${MAX_GALLERY}`)],
+        [JSON.stringify({ name: 'id', entries: [{ ...entry, card_id: 65536 + 64 }] }), /65600/],
+        [JSON.stringify({ name: 'row', entries: [{ card_id: 64 }] }), /missing field/],
+    ] as const) {
+        throws(() => parseDeck(cards, text), why, text)
+    }
 })

@@ -61,6 +61,20 @@ pub enum Repair {
     SkillLevel,
 }
 
+impl Repair {
+    pub const ALL: [Self; 3] = [Self::Idolized, Self::CapLevel, Self::SkillLevel];
+}
+
+impl fmt::Display for Repair {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Idolized => "idolized (card ships pre-idolized)",
+            Self::CapLevel => "cap level reset (not an idolized UR)",
+            Self::SkillLevel => "skill level reset (card has no skill)",
+        })
+    }
+}
+
 impl Flag for Repair {
     fn bit(self) -> u8 {
         match self {

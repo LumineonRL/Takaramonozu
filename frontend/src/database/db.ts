@@ -1,6 +1,6 @@
 // Not a real db, but the rkyvs kind of serve that role.
 
-import init, { Cards, type Deck } from '../wasm/bindings.js'
+import init, { Cards, Deck } from '../wasm/bindings.js'
 
 /* `cards.rkyv` */
 export async function loadCardDb(): Promise<Cards> {
@@ -43,4 +43,15 @@ export function readEntries(deck: Deck): DeckRow[] {
     const ids = deck.ids()
     const { entries } = JSON.parse(deck.to_json()) as DeckFile
     return entries.map((entry, i) => ({ ...entry, id: ids[i]! }))
+}
+
+export interface LoadReport {
+    repaired: { row: number; id: number; card_id: number; repairs: string[] }[]
+    rejected: { row: number; card_id: number; problems: string[] }[]
+}
+
+export function parseDeck(db: Cards, json: string): { deck: Deck; report: LoadReport } {
+    const loaded = Deck.parse(db, json)
+    const report = JSON.parse(loaded.report) as LoadReport
+    return { deck: loaded.into_deck(), report }
 }

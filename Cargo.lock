@@ -27,6 +27,7 @@ version = "0.1.0"
 dependencies = [
  "deck",
  "rkyv",
+ "serde",
  "serde_json",
  "simulator",
  "wasm-bindgen",
