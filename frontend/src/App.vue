@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
 import CardSearch from './components/CardSearch.vue'
+import ConfirmDialog from './components/ConfirmDialog.vue'
 import DeckEntries from './components/DeckEntries.vue'
 import EntryDialog from './components/EntryDialog.vue'
 import { loadCards, type CardIndex, type CardRow } from './database/cards'
@@ -18,10 +19,11 @@ const byId = computed(() => new Map(index.value?.cards.map((card) => [card.card_
 const db = shallowRef<Cards>()
 const dbError = ref<string>()
 const deck = shallowRef<Deck>()
+const newDeck = () => new Deck('Inventory')
 loadCardDb().then(
     (d) => {
         db.value = d
-        deck.value = new Deck('Inventory')
+        deck.value = newDeck()
     },
     (e: unknown) => (dbError.value = String(e)),
 )
@@ -93,6 +95,33 @@ function remove() {
         change((deck) => deck.remove(entry))
     }
 }
+
+const confirming = shallowRef<{ message: string; action: string; next: Deck }>()
+
+function replaceDeck(next: Deck, message: string, action: string) {
+    if (entries.value.length > 0) {
+        confirming.value = { message, action, next }
+    } else {
+        swap(next)
+    }
+}
+
+function swap(next: Deck) {
+    deck.value?.free()
+    deck.value = next
+    entries.value = readEntries(next)
+    confirming.value = undefined
+}
+
+function keep() {
+    confirming.value?.next.free()
+    confirming.value = undefined
+}
+
+function clearDeck() {
+    const n = entries.value.length
+    replaceDeck(newDeck(), `Remove ${n === 1 ? '1 card' : `all ${n} cards`} from this deck?`, 'Clear')
+}
 </script>
 
 <template>
@@ -100,6 +129,9 @@ function remove() {
         <h1>LLSIF Team Builder</h1>
         <p v-if="dbError">{{ dbError }}</p>
         <section v-if="deck">
+            <div class="actions">
+                <button type="button" :disabled="entries.length === 0" @click="clearDeck">Clear deck</button>
+            </div>
             <DeckEntries v-if="entries.length > 0" :entries="entries" :cards="byId" @pick="openEdit" />
             <p v-else>Search below to add cards.</p>
         </section>
@@ -121,5 +153,20 @@ function remove() {
             @remove="remove"
             @cancel="dialog = undefined"
         />
+        <ConfirmDialog
+            v-if="confirming"
+            :message="confirming.message"
+            :action="confirming.action"
+            @confirm="swap(confirming.next)"
+            @cancel="keep"
+        />
     </main>
 </template>
+
+<style scoped>
+.actions {
+    display: flex;
+    gap: 0.5em;
+    margin-bottom: 0.5em;
+}
+</style>
