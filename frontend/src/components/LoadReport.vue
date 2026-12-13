@@ -12,7 +12,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ dismiss: [] }>()
 
+const MAX_LINES = 50
+const MAX_ERROR = 300
+
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const clip = (text: string) => (text.length > MAX_ERROR ? `${text.slice(0, MAX_ERROR)}…` : text)
 const name = (id: number) => props.cards.get(id)?.name ?? `#${id}`
 
 const lines = computed(() => {
@@ -28,7 +32,7 @@ const lines = computed(() => {
 
 <template>
     <div role="status">
-        <p v-if="error">{{ file }} not loaded: {{ error }}</p>
+        <p v-if="error">{{ file }} not loaded: {{ clip(error) }}</p>
         <template v-else-if="report">
             <p>
                 Loaded {{ count(loaded ?? 0, 'card', 'cards') }} from {{ file }}.
@@ -40,7 +44,10 @@ const lines = computed(() => {
                 </template>
             </p>
             <ul v-if="lines.length">
-                <li v-for="line in lines" :key="line.row">Entry {{ line.row + 1 }}: {{ line.text }}</li>
+                <li v-for="line in lines.slice(0, MAX_LINES)" :key="line.row">
+                    Entry {{ line.row + 1 }}: {{ line.text }}
+                </li>
+                <li v-if="lines.length > MAX_LINES">…and {{ lines.length - MAX_LINES }} more.</li>
             </ul>
         </template>
         <button type="button" @click="emit('dismiss')">Dismiss</button>
@@ -49,6 +56,7 @@ const lines = computed(() => {
 
 <style scoped>
 div {
+    overflow-wrap: anywhere;
     margin-bottom: 0.5em;
     border-left: 3px solid #2a6fd6;
     padding: 0.25em 0.75em;

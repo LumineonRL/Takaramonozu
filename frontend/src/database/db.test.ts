@@ -1,12 +1,12 @@
 // Compare wasm rkyv against regular x86-64 rkyv.
 
-import { deepStrictEqual, equal, throws } from 'node:assert'
+import { deepStrictEqual, equal, rejects, throws } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import type { CardIndex } from './cards'
-import { parseDeck, readEntries, type Choices, type DeckFile } from './db.ts'
-import { Cards, Deck, initSync } from '../wasm/bindings.js'
+import { parseDeck, readDeckFile, readEntries, type Choices, type DeckFile } from './db.ts'
+import { Cards, Deck, initSync, max_deck_bytes } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, ROOT))
@@ -235,4 +235,14 @@ test('reject non-deck file when loading a deck', () => {
     ] as const) {
         throws(() => parseDeck(cards, text), why, text)
     }
+})
+
+test('reject file over size limit', async () => {
+    const max = max_deck_bytes()
+    const doc = JSON.stringify({ name: 'big', entries: [] })
+    const fits = doc + ' '.repeat(max - doc.length)
+    equal(parseDeck(cards, fits).deck.len(), 0)
+    equal((await readDeckFile(cards, new Blob([fits]))).deck.len(), 0)
+    throws(() => parseDeck(cards, fits + ' '), /larger than any deck file \(over 1024 KB\)/)
+    await rejects(readDeckFile(cards, new Blob([fits + ' '])), /larger than any deck file \(over 1024 KB\)/)
 })

@@ -9,6 +9,16 @@ use simulator::archive::Mapped;
 use simulator::card::{CardDb, CardId};
 use wasm_bindgen::prelude::*;
 
+/// For security purposes.
+pub const MAX_DECK_BYTES: usize = MAX_DECK_KB * 1024;
+const MAX_DECK_KB: usize = 1024;
+
+#[wasm_bindgen]
+#[must_use]
+pub fn max_deck_bytes() -> usize {
+    MAX_DECK_BYTES
+}
+
 /// `cards.rkyv`
 #[wasm_bindgen]
 pub struct Cards(CardDb);
@@ -57,9 +67,14 @@ impl Deck {
     }
 
     /// # Errors
-    /// Invalid deck file, invalid json, invalid gallery.
+    /// Over [`MAX_DECK_BYTES`], invalid deck file, invalid json, invalid gallery.
     /// Invalid idolization/SIS/SL/level cap is not an error - they just get defaulted.
     pub fn parse(cards: &Cards, json: &str) -> Result<LoadedDeck, JsError> {
+        if json.len() > MAX_DECK_BYTES {
+            return Err(JsError::new(&format!(
+                "Deck file too big."
+            )));
+        }
         let loaded = card::Deck::parse(json.as_bytes(), &cards.0)?;
         let report = serde_json::to_string(&Report::of(&loaded))?;
         Ok(LoadedDeck { deck: loaded.value, report })

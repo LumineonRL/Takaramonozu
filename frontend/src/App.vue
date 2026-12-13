@@ -8,7 +8,7 @@ import LoadReport from './components/LoadReport.vue'
 import { loadCards, type CardIndex, type CardRow } from './database/cards'
 import {
     loadCardDb,
-    parseDeck,
+    readDeckFile,
     readEntries,
     type Choices,
     type DeckRow,
@@ -152,7 +152,7 @@ async function importFile() {
     input.value = ''
     let parsed
     try {
-        parsed = parseDeck(db.value, await file.text())
+        parsed = await readDeckFile(db.value, file)
     } catch (e) {
         loadNotice.value = { file: file.name, error: words(e) }
         return

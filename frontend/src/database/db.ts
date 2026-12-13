@@ -1,6 +1,6 @@
 // Not a real db, but the rkyvs kind of serve that role.
 
-import init, { Cards, Deck } from '../wasm/bindings.js'
+import init, { Cards, Deck, max_deck_bytes } from '../wasm/bindings.js'
 
 /* `cards.rkyv` */
 export async function loadCardDb(): Promise<Cards> {
@@ -54,4 +54,12 @@ export function parseDeck(db: Cards, json: string): { deck: Deck; report: LoadRe
     const loaded = Deck.parse(db, json)
     const report = JSON.parse(loaded.report) as LoadReport
     return { deck: loaded.into_deck(), report }
+}
+
+export async function readDeckFile(db: Cards, file: Blob): Promise<{ deck: Deck; report: LoadReport }> {
+    const max = max_deck_bytes()
+    if (file.size > max) {
+        throw new Error(`larger than any deck file (over ${max / 1024} KB)`)
+    }
+    return parseDeck(db, await file.text())
 }
