@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
-import AddDialog from './components/AddDialog.vue'
 import CardSearch from './components/CardSearch.vue'
 import DeckEntries from './components/DeckEntries.vue'
+import EntryDialog from './components/EntryDialog.vue'
 import { loadCards, type CardIndex, type CardRow } from './database/cards'
-import { loadCardDb, type Choices, type DeckFile, type DeckFileEntry, type Picks } from './database/db'
+import { loadCardDb, readEntries, type Choices, type DeckRow, type Picks } from './database/db'
 import { Deck, type Cards } from './wasm/bindings.js'
 
 const index = ref<CardIndex>()
@@ -26,34 +26,71 @@ loadCardDb().then(
     (e: unknown) => (dbError.value = String(e)),
 )
 
-const entries = ref<DeckFileEntry[]>([])
-const adding = ref<{ card: CardRow; choices: Choices }>()
-const addError = ref<string>()
+const entries = ref<DeckRow[]>([])
+const dialog = ref<{ card: CardRow; choices: Choices; start: Picks; entry?: number }>()
+const dialogError = ref<string>()
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-function open(card: CardRow) {
-    if (!db.value) {
-        return
-    }
-    addError.value = undefined
+function choicesOf(card: CardRow): Choices | undefined {
     try {
-        adding.value = { card, choices: JSON.parse(db.value.choices(card.card_id)) as Choices }
+        return db.value && (JSON.parse(db.value.choices(card.card_id)) as Choices)
     } catch (e) {
         alert(`${card.name}: ${words(e)}`)
     }
 }
 
-function add(picks: Picks) {
-    if (!db.value || !deck.value || !adding.value) {
+function openAdd(card: CardRow) {
+    const choices = choicesOf(card)
+    if (choices) {
+        dialogError.value = undefined
+        dialog.value = { card, choices, start: choices.default }
+    }
+}
+
+function openEdit(row: DeckRow) {
+    const card = byId.value.get(row.card_id)
+    const choices = card && choicesOf(card)
+    if (card && choices) {
+        const { id, card_id: _, ...start } = row
+        dialogError.value = undefined
+        dialog.value = { card, choices, start, entry: id }
+    }
+}
+
+// I'll probably have to rename all of these when I implement Accessory and SIS managers the one thing at a time.
+// These are specific to changing and saving and removing cards. At least for now. Maybe I bust out some OOP
+// and make an abstract Manager that supplies stubs for these functions that deck/acc/sis each implement on their own.
+// Eh abstraction can come later.
+function change(apply: (deck: Deck, db: Cards) => void) {
+    if (!db.value || !deck.value) {
         return
     }
-    const { card_id } = adding.value.card
     try {
-        deck.value.add(db.value, card_id, picks.idolized, picks.skill_level, picks.sis_slots, picks.cap_level)
-        entries.value = (JSON.parse(deck.value.to_json()) as DeckFile).entries
-        adding.value = undefined
+        apply(deck.value, db.value)
+        entries.value = readEntries(deck.value)
+        dialog.value = undefined
     } catch (e) {
-        addError.value = words(e)
+        dialogError.value = words(e)
+    }
+}
+
+function save(picks: Picks) {
+    const open = dialog.value
+    if (!open) {
+        return
+    }
+    const { idolized, skill_level, sis_slots, cap_level } = picks
+    change((deck, db) =>
+        open.entry === undefined
+            ? deck.add(db, open.card.card_id, idolized, skill_level, sis_slots, cap_level)
+            : deck.edit(db, open.entry, idolized, skill_level, sis_slots, cap_level),
+    )
+}
+
+function remove() {
+    const entry = dialog.value?.entry
+    if (entry !== undefined) {
+        change((deck) => deck.remove(entry))
     }
 }
 </script>
@@ -63,23 +100,26 @@ function add(picks: Picks) {
         <h1>LLSIF Team Builder</h1>
         <p v-if="dbError">{{ dbError }}</p>
         <section v-if="deck">
-            <DeckEntries v-if="entries.length > 0" :entries="entries" :cards="byId" />
+            <DeckEntries v-if="entries.length > 0" :entries="entries" :cards="byId" @pick="openEdit" />
             <p v-else>Search below to add cards.</p>
         </section>
         <p v-if="error">{{ error }}</p>
         <template v-else-if="index">
-            <CardSearch :cards="index.cards" :addable="deck !== undefined" @add="open" />
+            <CardSearch :cards="index.cards" :addable="deck !== undefined" @add="openAdd" />
         </template>
         <p v-else>Loading cards…</p>
-        <AddDialog
-            v-if="adding"
-            :key="adding.card.card_id"
-            :card="adding.card"
-            :choices="adding.choices"
-            :error="addError"
-            @add="add"
-            @edit="addError = undefined"
-            @cancel="adding = undefined"
+        <EntryDialog
+            v-if="dialog"
+            :key="dialog.entry ?? `add ${dialog.card.card_id}`"
+            :card="dialog.card"
+            :choices="dialog.choices"
+            :start="dialog.start"
+            :editing="dialog.entry !== undefined"
+            :error="dialogError"
+            @save="save"
+            @change="dialogError = undefined"
+            @remove="remove"
+            @cancel="dialog = undefined"
         />
     </main>
 </template>

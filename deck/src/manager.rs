@@ -158,6 +158,19 @@ impl<E: Entry> Slots<E> {
         Some(EntryId::from_index(index))
     }
 
+    pub(crate) fn replace(
+        &mut self,
+        db: &E::Db,
+        id: EntryId,
+        entry: E,
+    ) -> Option<Result<Repairs, Vec<E::Problem>>> {
+        let slot = self.0.get_mut(id.index())?.as_mut()?;
+        Some(entry.vet(db).map(|(entry, repairs)| {
+            *slot = entry;
+            repairs
+        }))
+    }
+
     pub(crate) fn add(
         &mut self,
         db: &E::Db,

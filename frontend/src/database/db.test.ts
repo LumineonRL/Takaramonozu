@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import type { CardIndex } from './cards'
-import type { Choices, DeckFile } from './db.ts'
+import { readEntries, type Choices, type DeckFile } from './db.ts'
 import { Cards, Deck, initSync } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
@@ -120,4 +120,57 @@ test('Idolized UR level cap', () => {
 test('reject invalid card', () => {
     throws(() => cards.choices(0), /invalid card_id/)
     throws(() => cards.choices(65536 + 64), /invalid card_id/)
+})
+
+test('edits keep card and id', () => {
+    const deck = new Deck('edit')
+    deck.add_default(cards, 64)
+    const id = deck.add_default(cards, 64)
+    const [, [, slots]] = choices(64).sis_slots
+    deck.edit(cards, id, true, 8, slots, 100)
+    deepStrictEqual(readEntries(deck)[1], { card_id: 64, idolized: true, skill_level: 8, sis_slots: slots, cap_level: 100, id })
+    equal(readEntries(deck)[0]?.skill_level, 1)
+})
+
+test('cancel edit doesnt modify', () => {
+    const deck = new Deck('refused')
+    const id = deck.add_default(cards, 64)
+    const before = readEntries(deck)
+    throws(() => deck.edit(cards, id, true, 9, 4, 100), /skill level/)
+    throws(() => deck.edit(cards, id, true, 8.5, NaN, 100), /skill level.*, sis slots/)
+    deepStrictEqual(readEntries(deck), before)
+})
+
+test('ids post removal', () => {
+    const deck = new Deck('remove')
+    for (const id of [64, 65, 67]) {
+        deck.add_default(cards, id)
+    }
+    deck.remove(1)
+    deepStrictEqual(
+        readEntries(deck).map(({ id, card_id }) => [id, card_id]),
+        [
+            [0, 64],
+            [2, 67],
+        ],
+    )
+    deck.edit(cards, 2, true, 2, choices(67).sis_slots[1][0], 100)
+    equal(readEntries(deck)[1]?.skill_level, 2)
+    throws(() => deck.remove(1), /no such entry/)
+    throws(() => deck.edit(cards, 1, true, 1, 4, 100), /no such entry/)
+    // The lowest gap is filled first, so a new card takes the removed one's place.
+    equal(deck.add_default(cards, 79), 1)
+    deepStrictEqual(
+        readEntries(deck).map(({ card_id }) => card_id),
+        [64, 79, 67],
+    )
+})
+
+test('wrapping ids refused', () => {
+    const deck = new Deck('ids')
+    deck.add_default(cards, 64)
+    for (const id of [65536, -65536, 0.5, NaN, 65535]) {
+        throws(() => deck.remove(id), /no such entry/, String(id))
+    }
+    equal(deck.len(), 1)
 })

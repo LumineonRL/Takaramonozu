@@ -75,20 +75,53 @@ impl Deck {
         sis_slots: f64,
         cap_level: f64,
     ) -> Result<usize, JsError> {
-        let card_id = whole_u16(card_id).ok_or(Problem::UnknownCard);
-        let skill_level = whole_u8(skill_level).ok_or(Problem::SkillLevel);
-        let sis_slots = whole_u8(sis_slots).ok_or(Problem::SisSlots);
-        let cap_level = whole_u16(cap_level).ok_or(Problem::CapLevel);
-        let (Ok(card_id), Ok(skill_level), Ok(sis_slots), Ok(cap_level)) =
-            (card_id, skill_level, sis_slots, cap_level)
-        else {
-            let problems = [card_id.err(), skill_level.err(), sis_slots.err(), cap_level.err()];
-            return Err(JsError::new(&words(&problems.into_iter().flatten().collect::<Vec<_>>())));
-        };
+        let (card_id, (skill_level, sis_slots, cap_level)) =
+            match (whole_u16(card_id), picks(skill_level, sis_slots, cap_level)) {
+                (Some(card_id), Ok(picks)) => (card_id, picks),
+                (card_id, picks) => {
+                    let unknown = card_id.is_none().then_some(Problem::UnknownCard);
+                    let problems: Vec<_> =
+                        unknown.into_iter().chain(picks.err().unwrap_or_default()).collect();
+                    return Err(JsError::new(&words(&problems)));
+                }
+            };
         entry(
             self.0
                 .add(&cards.0, CardId(card_id), idolized, skill_level, sis_slots, cap_level),
         )
+    }
+
+    /// # Errors
+    /// invalid entry, invalid choice
+    pub fn edit(
+        &mut self,
+        cards: &Cards,
+        entry: f64,
+        idolized: bool,
+        skill_level: f64,
+        sis_slots: f64,
+        cap_level: f64,
+    ) -> Result<(), JsError> {
+        let id = entry_id(entry).ok_or_else(invalid_entry)?;
+        let (skill_level, sis_slots, cap_level) = picks(skill_level, sis_slots, cap_level)
+            .map_err(|problems| JsError::new(&words(&problems)))?;
+        match self.0.edit(&cards.0, id, idolized, skill_level, sis_slots, cap_level) {
+            None => Err(invalid_entry()),
+            Some(Ok(_)) => Ok(()),
+            Some(Err(problems)) => Err(JsError::new(&words(&problems))),
+        }
+    }
+
+    /// # Errors
+    /// invalid entry
+    pub fn remove(&mut self, entry: f64) -> Result<(), JsError> {
+        let id = entry_id(entry).ok_or_else(invalid_entry)?;
+        self.0.remove(id).map(drop).ok_or_else(invalid_entry)
+    }
+
+    #[must_use]
+    pub fn ids(&self) -> Vec<usize> {
+        self.0.entries().map(|(id, _)| id.index()).collect()
     }
 
     #[must_use]
@@ -115,6 +148,29 @@ fn entry(added: Result<(EntryId, Repairs), Vec<Problem>>) -> Result<usize, JsErr
     }
 }
 
+/// The selected SL, SIS slots, and level cap.
+fn picks(skill_level: f64, sis_slots: f64, cap_level: f64) -> Result<(u8, u8, u16), Vec<Problem>> {
+    let skill_level = whole_u8(skill_level).ok_or(Problem::SkillLevel);
+    let sis_slots = whole_u8(sis_slots).ok_or(Problem::SisSlots);
+    let cap_level = whole_u16(cap_level).ok_or(Problem::CapLevel);
+    if let (Ok(skill_level), Ok(sis_slots), Ok(cap_level)) = (skill_level, sis_slots, cap_level) {
+        return Ok((skill_level, sis_slots, cap_level));
+    }
+    Err([skill_level.err(), sis_slots.err(), cap_level.err()]
+        .into_iter()
+        .flatten()
+        .collect())
+}
+
+fn entry_id(n: f64) -> Option<EntryId> {
+    let i = whole_u16(n).filter(|&i| i < u16::MAX)?;
+    Some(EntryId::from_index(usize::from(i)))
+}
+
+fn invalid_entry() -> JsError {
+    JsError::new("no such entry")
+}
+
 fn words(problems: &[Problem]) -> String {
     problems.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
 }
@@ -134,7 +190,7 @@ fn whole_u8(n: f64) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{whole_u8, whole_u16};
+    use super::{EntryId, entry_id, whole_u8, whole_u16};
 
     #[test]
     fn check_valid_u16_at_boundry() {
@@ -151,5 +207,16 @@ mod tests {
         assert_eq!(whole_u8(255.0), Some(u8::MAX));
         assert_eq!(whole_u8(256.0), None);
         assert_eq!(whole_u8(-1.0), None);
+    }
+
+    #[test]
+    fn check_entry_id_doesnt_panic() {
+        assert_eq!(entry_id(0.0).map(EntryId::index), Some(0));
+        assert_eq!(
+            entry_id(f64::from(u16::MAX - 1)).map(EntryId::index),
+            Some(usize::from(u16::MAX - 1))
+        );
+        assert!(entry_id(f64::from(u16::MAX)).is_none());
+        assert!(entry_id(-1.0).is_none());
     }
 }

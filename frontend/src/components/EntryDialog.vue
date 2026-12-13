@@ -4,13 +4,14 @@ import CardIcon from './CardIcon.vue'
 import type { CardRow } from '../database/cards'
 import type { Choices, Picks } from '../database/db'
 
-const props = defineProps<{ card: CardRow; choices: Choices; error?: string }>()
-const emit = defineEmits<{ add: [picks: Picks]; edit: []; cancel: [] }>()
+// `start` is the default when adding. `editing` is the same except it adds a Remove and Save button.
+const props = defineProps<{ card: CardRow; choices: Choices; start: Picks; editing: boolean; error?: string }>()
+const emit = defineEmits<{ save: [picks: Picks]; change: []; remove: []; cancel: [] }>()
 
-const idolized = ref(props.choices.default.idolized)
-const skillLevel = ref(props.choices.default.skill_level)
-const sisSlots = ref(props.choices.default.sis_slots)
-const capLevel = ref(props.choices.default.cap_level)
+const idolized = ref(props.start.idolized)
+const skillLevel = ref(props.start.skill_level)
+const sisSlots = ref(props.start.sis_slots)
+const capLevel = ref(props.start.cap_level)
 
 const span = ([lo, hi]: readonly [number, number]) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
 const slotRange = computed(() => props.choices.sis_slots[idolized.value ? 1 : 0])
@@ -18,13 +19,13 @@ const capRange = computed(() => (idolized.value ? props.choices.cap_level : null
 
 // Flips the number of SIS slots visible based on what's valid for that idolization.
 watch(slotRange, ([lo, hi]) => (sisSlots.value = Math.min(Math.max(sisSlots.value, lo), hi)))
-watch([idolized, skillLevel, sisSlots, capLevel], () => emit('edit'))
+watch([idolized, skillLevel, sisSlots, capLevel], () => emit('change'))
 
 const dialog = useTemplateRef('dialog')
 onMounted(() => dialog.value?.showModal())
 
-function add() {
-    emit('add', {
+function save() {
+    emit('save', {
         idolized: idolized.value,
         skill_level: skillLevel.value,
         sis_slots: sisSlots.value,
@@ -81,7 +82,8 @@ function add() {
         </fieldset>
         <p v-if="error" role="alert">{{ error }}</p>
         <footer>
-            <button type="button" @click="add">Add</button>
+            <button v-if="editing" type="button" class="remove" @click="emit('remove')">Remove</button>
+            <button type="button" @click="save">{{ editing ? 'Save' : 'Add' }}</button>
             <button type="button" @click="emit('cancel')">Cancel</button>
         </footer>
     </dialog>
@@ -124,5 +126,8 @@ footer {
     display: flex;
     gap: 0.5em;
     justify-content: flex-end;
+}
+.remove {
+    margin-right: auto;
 }
 </style>

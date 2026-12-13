@@ -338,6 +338,20 @@ impl Deck {
         self.entries.add(cards, entry)
     }
 
+    pub fn edit(
+        &mut self,
+        cards: &CardDb,
+        id: EntryId,
+        idolized: bool,
+        skill_level: u8,
+        sis_slots: u8,
+        cap_level: u16,
+    ) -> Option<Result<Repairs, Vec<Problem>>> {
+        let card_id = self.get(id)?.card_id;
+        let entry = DeckEntry::new(card_id, idolized, skill_level, sis_slots, cap_level);
+        self.entries.replace(cards, id, entry)
+    }
+
     /// I need default values for the frontend to use when a card is selected.
     /// Unidolized assuming it can be unidolized,
     /// default max level (this just means idolized URs are 100, not 500). Yes, I wrote "it's x, not y", Deal with it.
@@ -466,6 +480,42 @@ pub(crate) mod tests {
         assert_eq!(d.slots_mut().insert(entry(11)), Some(ids[2]));
         assert_eq!(d.len(), 3);
         assert_eq!(d.get(ids[0]).map(DeckEntry::card_id), Some(CardId(10)));
+    }
+
+    #[test]
+    fn check_edit() {
+        let (db, mut d) = (cards(), deck());
+        let (a, _) = d.add_default(&db, CardId(1)).unwrap();
+        let (b, _) = d.add_default(&db, CardId(4)).unwrap();
+
+        assert_eq!(d.edit(&db, a, true, 8, 4, 100), Some(Ok(Repairs::default())));
+        let fields = |e: DeckEntry| (e.card_id(), e.form(), e.skill_level(), e.sis_slots());
+        assert_eq!(d.get(a).map(fields), Some((CardId(1), Form::Idolized, 8, 4)));
+        assert_eq!(d.get(b).map(DeckEntry::card_id), Some(CardId(4)));
+        assert_eq!(d.len(), 2);
+    }
+
+    #[test]
+    fn check_rejected_edit_doesnt_change_entry() {
+        let (db, mut d) = (cards(), deck());
+        let (a, _) = d.add_default(&db, CardId(1)).unwrap();
+        let before = d.get(a);
+
+        assert_eq!(
+            d.edit(&db, a, true, 9, 99, 100),
+            Some(Err(vec![Problem::SkillLevel, Problem::SisSlots]))
+        );
+        assert_eq!(d.get(a), before);
+    }
+
+    #[test]
+    fn check_edit_needs_entry() {
+        let (db, mut d) = (cards(), deck());
+        let (a, _) = d.add_default(&db, CardId(1)).unwrap();
+        d.remove(a);
+        assert_eq!(d.edit(&db, a, false, 1, 4, 100), None);
+        assert_eq!(d.edit(&db, EntryId::from_index(5), false, 1, 4, 100), None);
+        assert!(d.is_empty());
     }
 
     #[test]
