@@ -150,6 +150,11 @@ impl Deck {
     }
 
     #[must_use]
+    pub fn name(&self) -> String {
+        self.0.name.clone()
+    }
+
+    #[must_use]
     pub fn gallery(&self) -> Vec<u32> {
         [Attribute::Smile, Attribute::Pure, Attribute::Cool]
             .map(|a| self.0.gallery.get(a))

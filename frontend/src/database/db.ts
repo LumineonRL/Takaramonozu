@@ -56,6 +56,18 @@ export function parseDeck(db: Cards, json: string): { deck: Deck; report: LoadRe
     return { deck: loaded.into_deck(), report }
 }
 
+const MAX_FILE_NAME = 100
+
+/** In case the filename has a `/` or something. */
+export function deckFileName(name: string): string {
+    // Machine-generated regex. Man I used to write so much regex does anyone write their own regex anymore?
+    // I guess that's a dumb question when the vast majority of people don't write their own anything anymore...
+    // People don't even write their own code comments!
+    const safe = name.replace(/\.json$/i, '').replace(/[^\p{L}\p{M}\p{N} _.()'!-]+/gu, '_')
+    const kept = [...safe].slice(0, MAX_FILE_NAME).join('').replace(/^[ ._]+|[ ._]+$/g, '')
+    return `${kept || 'deck'}.json`
+}
+
 export async function readDeckFile(db: Cards, file: Blob): Promise<{ deck: Deck; report: LoadReport }> {
     const max = max_deck_bytes()
     if (file.size > max) {

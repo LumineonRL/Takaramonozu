@@ -8,6 +8,7 @@ import LoadReport from './components/LoadReport.vue'
 import MemoryGallery from './components/MemoryGallery.vue'
 import { loadCards, type CardIndex, type CardRow } from './database/cards'
 import {
+    deckFileName,
     loadCardDb,
     readDeckFile,
     readEntries,
@@ -188,6 +189,19 @@ async function importFile() {
         loadNotice.value = { file: file.name, loaded: n, report }
     }
 }
+
+function exportDeck() {
+    if (!deck.value) {
+        return
+    }
+    const url = URL.createObjectURL(new Blob([deck.value.to_json()], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = deckFileName(deck.value.name())
+    link.click()
+    // Apparently some browsers need this I don't know I just follow the tutorials.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
 </script>
 
 <template>
@@ -198,6 +212,7 @@ async function importFile() {
             <div class="actions">
                 <button type="button" @click="fileInput?.click()">Import</button>
                 <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
+                <button type="button" @click="exportDeck">Export</button>
                 <button type="button" :disabled="entries.length === 0" @click="clearDeck">Clear deck</button>
             </div>
             <MemoryGallery :values="gallery" :max="max_gallery()" :error="galleryError" @set="setGallery" />

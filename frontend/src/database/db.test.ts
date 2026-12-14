@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import type { CardIndex } from './cards'
-import { parseDeck, readDeckFile, readEntries, type Choices, type DeckFile } from './db.ts'
+import { deckFileName, parseDeck, readDeckFile, readEntries, type Choices, type DeckFile } from './db.ts'
 import { Cards, Deck, initSync, max_deck_bytes, max_gallery } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
@@ -177,11 +177,11 @@ test('wrapping ids refused', () => {
     equal(deck.len(), 1)
 })
 
-test('can load a deck json and write it back identically', () => {
+// This is Mocki. She's a mock deck to help test loading and exporting. Thanks, Mocki!
+function mockDeckFile(): DeckFile {
     const ur = index.cards.find((card) => card.rarity === 'UR' && !card.promo)!
     const promo = index.cards.find((card) => card.promo)!
-    // Mock deck to test loading. TODO: Move outside of this function so other tests can use it.
-    const file: DeckFile = {
+    return {
         name: 'Mocki Nishikino',
         gallery: [315, 1021, MAX_GALLERY],
         entries: [
@@ -190,14 +190,17 @@ test('can load a deck json and write it back identically', () => {
             { card_id: promo.card_id, idolized: true, skill_level: 3, sis_slots: choices(promo.card_id).sis_slots[1][0], cap_level: 100 },
         ],
     }
-    const text = JSON.stringify(file, null, 2)
+}
+
+test('loading then exporting the same deck', () => {
+    const text = JSON.stringify(mockDeckFile(), null, 2)
     const { deck, report } = parseDeck(cards, text)
     deepStrictEqual(report, { repaired: [], rejected: [] })
     equal(deck.len(), 3)
     equal(deck.to_json(), text)
 })
 
-test('deck lodader will report rows with invalid data', () => {
+test('deck loader reports rows with invalid data', () => {
     const promo = index.cards.find((card) => card.promo)!
     const row = (card_id: number, idolized: boolean, skill_level: number, sis_slots: number) =>
         ({ card_id, idolized, skill_level, sis_slots, cap_level: 100 })
@@ -259,4 +262,35 @@ test('gallery uses integers in 0 to max_gallery', () => {
     deepStrictEqual(Array.from(deck.gallery()), [1, 2, MAX_GALLERY])
     deepStrictEqual((JSON.parse(deck.to_json()) as DeckFile).gallery, [1, 2, MAX_GALLERY])
     deck.free()
+})
+
+test('deck exports', () => {
+    const file = mockDeckFile()
+    const deck = new Deck(file.name)
+    for (const { card_id, idolized, skill_level, sis_slots, cap_level } of file.entries) {
+        deck.add(cards, card_id, idolized, skill_level, sis_slots, cap_level)
+    }
+    deck.set_gallery(...file.gallery)
+    equal(deck.name(), file.name)
+    equal(deck.to_json(), JSON.stringify(file, null, 2))
+    deck.free()
+})
+
+test('export file name', () => {
+    for (const [name, safe] of [
+        ['Inventory', 'Inventory.json'],
+        ["μ's 2nd years", "μ's 2nd years.json"],
+        ['にこにー', 'にこにー.json'],
+        ['sample.json', 'sample.json'],
+        ['../../etc/passwd', 'etc_passwd.json'],
+        ['C:\\Users\\me\\deck', 'C_Users_me_deck.json'],
+        ['\u202Egnp.exe', 'gnp.exe.json'],
+        ['a<b>c:"d|e?f*', 'a_b_c_d_e_f.json'],
+        ['line\nbreak\u0000', 'line_break.json'],
+        ['', 'deck.json'],
+        ['...', 'deck.json'],
+    ] as const) {
+        equal(deckFileName(name), safe, name)
+    }
+    equal(deckFileName('x'.repeat(1_000_000)), `${'x'.repeat(100)}.json`)
 })
