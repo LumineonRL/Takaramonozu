@@ -1,12 +1,13 @@
 //! Needed to access `simulator` and `deck` in a browser.
 
-use deck::card::{self, Choices, Gallery, Problem, Repair};
+use deck::card::{self, Choices, Gallery, MAX_GALLERY, Problem, Repair};
 use deck::manager::{EntryId, Loaded, Manager as _, Repairs};
 use rkyv::rancor;
 use rkyv::util::AlignedVec;
 use serde::Serialize;
 use simulator::archive::Mapped;
 use simulator::card::{CardDb, CardId};
+use simulator::scalar::Attribute;
 use wasm_bindgen::prelude::*;
 
 /// For security purposes.
@@ -17,6 +18,12 @@ const MAX_DECK_KB: usize = 1024;
 #[must_use]
 pub fn max_deck_bytes() -> usize {
     MAX_DECK_BYTES
+}
+
+#[wasm_bindgen]
+#[must_use]
+pub fn max_gallery() -> u32 {
+    MAX_GALLERY
 }
 
 /// `cards.rkyv`
@@ -71,9 +78,7 @@ impl Deck {
     /// Invalid idolization/SIS/SL/level cap is not an error - they just get defaulted.
     pub fn parse(cards: &Cards, json: &str) -> Result<LoadedDeck, JsError> {
         if json.len() > MAX_DECK_BYTES {
-            return Err(JsError::new(&format!(
-                "Deck file too big."
-            )));
+            return Err(JsError::new("Deck file too big."));
         }
         let loaded = card::Deck::parse(json.as_bytes(), &cards.0)?;
         let report = serde_json::to_string(&Report::of(&loaded))?;
@@ -142,6 +147,21 @@ impl Deck {
     pub fn remove(&mut self, entry: f64) -> Result<(), JsError> {
         let id = entry_id(entry).ok_or_else(invalid_entry)?;
         self.0.remove(id).map(drop).ok_or_else(invalid_entry)
+    }
+
+    #[must_use]
+    pub fn gallery(&self) -> Vec<u32> {
+        [Attribute::Smile, Attribute::Pure, Attribute::Cool]
+            .map(|a| self.0.gallery.get(a))
+            .to_vec()
+    }
+
+    /// # Errors
+    /// Not in Z intersect [0, `MAX_GALLERY`]
+    pub fn set_gallery(&mut self, smile: f64, pure: f64, cool: f64) -> Result<(), JsError> {
+        self.0.gallery = gallery([smile, pure, cool])
+            .ok_or_else(|| JsError::new(&format!("gallery bonus not in 0..={MAX_GALLERY}")))?;
+        Ok(())
     }
 
     #[must_use]
@@ -258,6 +278,11 @@ fn invalid_entry() -> JsError {
     JsError::new("no such entry")
 }
 
+fn gallery(values: [f64; 3]) -> Option<Gallery> {
+    let [smile, pure, cool] = values.map(whole_u16);
+    Gallery::new([smile?, pure?, cool?].map(u32::from))
+}
+
 fn words(problems: &[Problem]) -> String {
     problems.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
 }
@@ -277,7 +302,7 @@ fn whole_u8(n: f64) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EntryId, entry_id, whole_u8, whole_u16};
+    use super::{EntryId, Gallery, MAX_GALLERY, entry_id, gallery, whole_u8, whole_u16};
 
     #[test]
     fn check_valid_u16_at_boundry() {
@@ -305,5 +330,14 @@ mod tests {
         );
         assert!(entry_id(f64::from(u16::MAX)).is_none());
         assert!(entry_id(-1.0).is_none());
+    }
+
+    #[test]
+    fn check_valid_gallery() {
+        let max = f64::from(MAX_GALLERY);
+        assert_eq!(gallery([0.0, 1.0, max]), Gallery::new([0, 1, MAX_GALLERY]));
+        for bad in [max + 1.0, -1.0, 1.5, f64::NAN, f64::INFINITY, 65_536.0] {
+            assert_eq!(gallery([0.0, bad, 0.0]), None, "{bad}");
+        }
     }
 }

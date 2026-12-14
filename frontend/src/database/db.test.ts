@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 import type { CardIndex } from './cards'
 import { parseDeck, readDeckFile, readEntries, type Choices, type DeckFile } from './db.ts'
-import { Cards, Deck, initSync, max_deck_bytes } from '../wasm/bindings.js'
+import { Cards, Deck, initSync, max_deck_bytes, max_gallery } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, ROOT))
@@ -243,6 +243,20 @@ test('reject file over size limit', async () => {
     const fits = doc + ' '.repeat(max - doc.length)
     equal(parseDeck(cards, fits).deck.len(), 0)
     equal((await readDeckFile(cards, new Blob([fits]))).deck.len(), 0)
-    throws(() => parseDeck(cards, fits + ' '), /larger than any deck file \(over 1024 KB\)/)
+    throws(() => parseDeck(cards, fits + ' '), /Deck file too big/)
     await rejects(readDeckFile(cards, new Blob([fits + ' '])), /larger than any deck file \(over 1024 KB\)/)
+})
+
+test('gallery uses integers in 0 to max_gallery', () => {
+    equal(max_gallery(), MAX_GALLERY)
+    const deck = new Deck('g')
+    deepStrictEqual(Array.from(deck.gallery()), [0, 0, 0])
+    deck.set_gallery(1, 2, MAX_GALLERY)
+    deepStrictEqual(Array.from(deck.gallery()), [1, 2, MAX_GALLERY])
+    for (const bad of [MAX_GALLERY + 1, -1, 1.5, NaN, Infinity]) {
+        throws(() => deck.set_gallery(0, bad, 0), new RegExp(`gallery bonus not in 0\\.\\.=${MAX_GALLERY}`), String(bad))
+    }
+    deepStrictEqual(Array.from(deck.gallery()), [1, 2, MAX_GALLERY])
+    deepStrictEqual((JSON.parse(deck.to_json()) as DeckFile).gallery, [1, 2, MAX_GALLERY])
+    deck.free()
 })

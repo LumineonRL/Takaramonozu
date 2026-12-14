@@ -5,6 +5,7 @@ import ConfirmDialog from './components/ConfirmDialog.vue'
 import DeckEntries from './components/DeckEntries.vue'
 import EntryDialog from './components/EntryDialog.vue'
 import LoadReport from './components/LoadReport.vue'
+import MemoryGallery from './components/MemoryGallery.vue'
 import { loadCards, type CardIndex, type CardRow } from './database/cards'
 import {
     loadCardDb,
@@ -15,7 +16,7 @@ import {
     type LoadReport as Report,
     type Picks,
 } from './database/db'
-import { Deck, type Cards } from './wasm/bindings.js'
+import { Deck, max_gallery, type Cards } from './wasm/bindings.js'
 
 const index = ref<CardIndex>()
 const error = ref<string>()
@@ -33,11 +34,14 @@ loadCardDb().then(
     (d) => {
         db.value = d
         deck.value = newDeck()
+        readGallery(deck.value)
     },
     (e: unknown) => (dbError.value = String(e)),
 )
 
 const entries = ref<DeckRow[]>([])
+const gallery = ref<number[]>([])
+const galleryError = ref<{ index: number; message: string }>()
 const dialog = ref<{ card: CardRow; choices: Choices; start: Picks; entry?: number }>()
 const dialogError = ref<string>()
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -106,6 +110,25 @@ function remove() {
     }
 }
 
+function readGallery(from: Deck) {
+    gallery.value = Array.from(from.gallery())
+    galleryError.value = undefined
+}
+
+function setGallery(index: number, value: number) {
+    if (!deck.value) {
+        return
+    }
+    const next = [...gallery.value]
+    next[index] = value
+    try {
+        deck.value.set_gallery(next[0]!, next[1]!, next[2]!)
+        readGallery(deck.value)
+    } catch (e) {
+        galleryError.value = { index, message: words(e) }
+    }
+}
+
 const loadNotice = ref<{ file: string; loaded?: number; report?: Report; error?: string }>()
 const confirming = shallowRef<{ message: string; action: string; answer: (yes: boolean) => void }>()
 
@@ -130,6 +153,7 @@ async function replaceDeck(next: Deck, message: string, action: string): Promise
     deck.value?.free()
     deck.value = next
     entries.value = readEntries(next)
+    readGallery(next)
     loadNotice.value = undefined
     return true
 }
@@ -176,6 +200,7 @@ async function importFile() {
                 <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
                 <button type="button" :disabled="entries.length === 0" @click="clearDeck">Clear deck</button>
             </div>
+            <MemoryGallery :values="gallery" :max="max_gallery()" :error="galleryError" @set="setGallery" />
             <LoadReport v-if="loadNotice" v-bind="loadNotice" :cards="byId" @dismiss="loadNotice = undefined" />
             <DeckEntries v-if="entries.length > 0" :entries="entries" :cards="byId" @pick="openEdit" />
             <p v-else>Search below to add cards.</p>
