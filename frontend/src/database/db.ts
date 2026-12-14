@@ -56,6 +56,18 @@ export function parseDeck(db: Cards, json: string): { deck: Deck; report: LoadRe
     return { deck: loaded.into_deck(), report }
 }
 
+/** `localStorage` */
+export const SAVED_DECK = 'inventory.cards'
+
+/** Throws if the browser storage is full or gets blocked. */
+export function saveDeck(deck: Deck, storage: Pick<Storage, 'setItem'> = localStorage) {
+    storage.setItem(SAVED_DECK, deck.to_json())
+}
+
+export function savedDeck(storage: Pick<Storage, 'getItem'> = localStorage): string | null {
+    return storage.getItem(SAVED_DECK)
+}
+
 const MAX_FILE_NAME = 100
 
 /** In case the filename has a `/` or something. */

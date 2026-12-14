@@ -10,8 +10,12 @@ import { loadCards, type CardIndex, type CardRow } from './database/cards'
 import {
     deckFileName,
     loadCardDb,
+    parseDeck,
     readDeckFile,
     readEntries,
+    SAVED_DECK,
+    saveDeck,
+    savedDeck,
     type Choices,
     type DeckRow,
     type LoadReport as Report,
@@ -34,8 +38,7 @@ const newDeck = () => new Deck('Inventory')
 loadCardDb().then(
     (d) => {
         db.value = d
-        deck.value = newDeck()
-        readGallery(deck.value)
+        show(restoreDeck(d))
     },
     (e: unknown) => (dbError.value = String(e)),
 )
@@ -85,6 +88,7 @@ function change(apply: (deck: Deck, db: Cards) => void) {
     try {
         apply(deck.value, db.value)
         entries.value = readEntries(deck.value)
+        autosave()
         dialog.value = undefined
     } catch (e) {
         dialogError.value = words(e)
@@ -125,6 +129,7 @@ function setGallery(index: number, value: number) {
     try {
         deck.value.set_gallery(next[0]!, next[1]!, next[2]!)
         readGallery(deck.value)
+        autosave()
     } catch (e) {
         galleryError.value = { index, message: words(e) }
     }
@@ -151,12 +156,75 @@ async function replaceDeck(next: Deck, message: string, action: string): Promise
         next.free()
         return false
     }
+    show(next)
+    loadNotice.value = undefined
+    unreadable.value = undefined
+    autosave()
+    return true
+}
+
+function show(next: Deck) {
     deck.value?.free()
     deck.value = next
+    dialog.value = undefined
     entries.value = readEntries(next)
     readGallery(next)
+}
+
+const SAVED_LABEL = 'Saved deck'
+const saveError = ref<string>()
+const unreadable = ref<string>()
+
+function autosave() {
+    if (!deck.value) {
+        return
+    }
+    try {
+        saveDeck(deck.value)
+        saveError.value = undefined
+    } catch (e) {
+        saveError.value = words(e)
+    }
+}
+
+function restoreDeck(db: Cards): Deck {
+    let text
+    try {
+        text = savedDeck()
+    } catch (e) {
+        saveError.value = words(e)
+        return newDeck()
+    }
+    if (text === null) {
+        return newDeck()
+    }
+    try {
+        const { deck: saved, report } = parseDeck(db, text)
+        if (report.repaired.length > 0 || report.rejected.length > 0) {
+            loadNotice.value = { file: SAVED_LABEL, loaded: saved.len(), report }
+        }
+        return saved
+    } catch (e) {
+        unreadable.value = text
+        loadNotice.value = { file: SAVED_LABEL, error: words(e) }
+        return newDeck()
+    }
+}
+
+window.addEventListener('storage', (e) => {
+    if (e.key !== SAVED_DECK || e.newValue === null || !db.value) {
+        return
+    }
+    try {
+        show(parseDeck(db.value, e.newValue).deck)
+    } catch {
+        // is this supposed to be empty what else would you do here?
+    }
+})
+
+function dismissNotice() {
     loadNotice.value = undefined
-    return true
+    unreadable.value = undefined
 }
 
 const cardCount = (n: number) => (n === 1 ? '1 card' : `${n} cards`)
@@ -191,13 +259,16 @@ async function importFile() {
 }
 
 function exportDeck() {
-    if (!deck.value) {
-        return
+    if (deck.value) {
+        download(deckFileName(deck.value.name()), deck.value.to_json())
     }
-    const url = URL.createObjectURL(new Blob([deck.value.to_json()], { type: 'application/json' }))
+}
+
+function download(fileName: string, text: string) {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = deckFileName(deck.value.name())
+    link.download = fileName
     link.click()
     // Apparently some browsers need this I don't know I just follow the tutorials.
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
@@ -216,7 +287,12 @@ function exportDeck() {
                 <button type="button" :disabled="entries.length === 0" @click="clearDeck">Clear deck</button>
             </div>
             <MemoryGallery :values="gallery" :max="max_gallery()" :error="galleryError" @set="setGallery" />
-            <LoadReport v-if="loadNotice" v-bind="loadNotice" :cards="byId" @dismiss="loadNotice = undefined" />
+            <p v-if="saveError" role="alert">Save failed: {{ saveError }} Export to keep this deck.</p>
+            <LoadReport v-if="loadNotice" v-bind="loadNotice" :cards="byId" @dismiss="dismissNotice">
+                <button v-if="unreadable" type="button" @click="download('saved-deck.json', unreadable)">
+                    Download what was saved
+                </button>
+            </LoadReport>
             <DeckEntries v-if="entries.length > 0" :entries="entries" :cards="byId" @pick="openEdit" />
             <p v-else>Search below to add cards.</p>
         </section>

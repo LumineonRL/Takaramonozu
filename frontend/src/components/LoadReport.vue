@@ -50,6 +50,7 @@ const lines = computed(() => {
                 <li v-if="lines.length > MAX_LINES">…and {{ lines.length - MAX_LINES }} more.</li>
             </ul>
         </template>
+        <slot />
         <button type="button" @click="emit('dismiss')">Dismiss</button>
     </div>
 </template>

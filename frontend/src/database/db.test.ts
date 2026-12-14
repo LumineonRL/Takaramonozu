@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import type { CardIndex } from './cards'
-import { deckFileName, parseDeck, readDeckFile, readEntries, type Choices, type DeckFile } from './db.ts'
+import { deckFileName, parseDeck, readDeckFile, readEntries, SAVED_DECK, saveDeck, savedDeck, type Choices, type DeckFile } from './db.ts'
 import { Cards, Deck, initSync, max_deck_bytes, max_gallery } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
@@ -293,4 +293,20 @@ test('export file name', () => {
         equal(deckFileName(name), safe, name)
     }
     equal(deckFileName('x'.repeat(1_000_000)), `${'x'.repeat(100)}.json`)
+})
+
+test('loading a saved deck', () => {
+    const stored = new Map<string, string>()
+    const storage = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value) }
+    equal(savedDeck(storage), null)
+    const text = JSON.stringify(mockDeckFile(), null, 2)
+    const { deck } = parseDeck(cards, text)
+    saveDeck(deck, storage)
+    deepStrictEqual([...stored.keys()], [SAVED_DECK])
+    equal(savedDeck(storage), text)
+    const { deck: back, report } = parseDeck(cards, savedDeck(storage)!)
+    deepStrictEqual(report, { repaired: [], rejected: [] })
+    equal(back.to_json(), text)
+    deck.free()
+    back.free()
 })
