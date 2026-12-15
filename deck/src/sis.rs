@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use simulator::sis::{Sis, SisDb, SisId, SisIdx};
 
-use crate::manager::{Entry, EntryId, Manager, Repairs, Slots};
+use crate::manager::{Entry, EntryId, Manager, Name, Repairs, Slots};
 
 pub const MAX_SIS: usize = 300;
 
@@ -61,7 +61,7 @@ impl Entry for SisEntry {
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct SisInventory {
-    pub name: String,
+    pub name: Name,
     entries: Slots<SisEntry>,
 }
 
@@ -79,7 +79,7 @@ impl Manager for SisInventory {
 
 impl SisInventory {
     #[must_use]
-    pub const fn new(name: String) -> Self {
+    pub const fn new(name: Name) -> Self {
         Self { name, entries: Slots::empty() }
     }
 
@@ -99,7 +99,7 @@ impl SisInventory {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::{MAX_SIS, Problem, SisEntry, SisInventory};
-    use crate::manager::{EntryId, Manager};
+    use crate::manager::{EntryId, Manager, Name};
     use simulator::scalar::{Attribute, CharacterSet};
     use simulator::sis::{Sis, SisDb, SisEffect, SisId, SisMeta};
     use simulator::skill;
@@ -142,7 +142,7 @@ pub(crate) mod tests {
     }
 
     fn box_of(name: &str) -> SisInventory {
-        SisInventory::new(name.to_owned())
+        SisInventory::new(Name::new(name).unwrap())
     }
 
     #[test]
@@ -205,7 +205,7 @@ pub(crate) mod tests {
         assert!(!text.contains("sis_id"), "id");
 
         let back = SisInventory::parse(&json, &db).unwrap();
-        assert_eq!(back.value.name, "mine");
+        assert_eq!(back.value.name.as_str(), "mine");
         assert_eq!(back.value.len(), 1);
         assert_eq!(back.value.get(first).map(SisEntry::sis_id), Some(SisId(9)));
         assert_eq!(back.value.get(second), None);

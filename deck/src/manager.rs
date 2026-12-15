@@ -95,6 +95,37 @@ pub struct Loaded<M: Manager> {
     pub rejected: Vec<Rejected<M::Entry>>,
 }
 
+pub const MAX_NAME_CHARS: usize = 100;
+
+/// Name as in like, file name.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[repr(transparent)]
+#[serde(transparent)]
+pub struct Name(String);
+
+impl<'de> Deserialize<'de> for Name {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Self::new(String::deserialize(deserializer)?)
+            .ok_or_else(|| D::Error::custom(format!("name over {MAX_NAME_CHARS} characters")))
+    }
+}
+
+impl Name {
+    #[must_use]
+    pub fn new(name: impl Into<String>) -> Option<Self> {
+        let name = name.into();
+        (name.chars().count() <= MAX_NAME_CHARS).then_some(Self(name))
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 #[repr(transparent)]
 pub struct Slots<E: Entry>(Vec<Option<E>>);

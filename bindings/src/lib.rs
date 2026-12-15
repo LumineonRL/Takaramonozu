@@ -1,7 +1,7 @@
 //! Needed to access `simulator` and `deck` in a browser.
 
 use deck::card::{self, Choices, Gallery, MAX_GALLERY, Problem, Repair};
-use deck::manager::{EntryId, Loaded, Manager as _, Repairs};
+use deck::manager::{EntryId, Loaded, MAX_NAME_CHARS, Manager as _, Name, Repairs};
 use rkyv::rancor;
 use rkyv::util::AlignedVec;
 use serde::Serialize;
@@ -67,10 +67,13 @@ pub struct Deck(card::Deck);
 
 #[wasm_bindgen]
 impl Deck {
+    /// # Errors
+    /// Over [`MAX_NAME_CHARS`] characters.
     #[wasm_bindgen(constructor)]
-    #[must_use]
-    pub fn new(name: String) -> Self {
-        Self(card::Deck::new(name, Gallery::default()))
+    pub fn new(name: String) -> Result<Self, JsError> {
+        let name = Name::new(name)
+            .ok_or_else(|| JsError::new(&format!("name over {MAX_NAME_CHARS} characters")))?;
+        Ok(Self(card::Deck::new(name, Gallery::default())))
     }
 
     /// # Errors
@@ -151,7 +154,7 @@ impl Deck {
 
     #[must_use]
     pub fn name(&self) -> String {
-        self.0.name.clone()
+        self.0.name.as_str().to_owned()
     }
 
     #[must_use]
@@ -307,7 +310,11 @@ fn whole_u8(n: f64) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EntryId, Gallery, MAX_GALLERY, entry_id, gallery, whole_u8, whole_u16};
+    use super::{
+        EntryId, Gallery, MAX_DECK_BYTES, MAX_GALLERY, MAX_NAME_CHARS, card, entry_id, gallery,
+        whole_u8, whole_u16,
+    };
+    use deck::manager::Manager as _;
 
     #[test]
     fn check_valid_u16_at_boundry() {
@@ -344,5 +351,18 @@ mod tests {
         for bad in [max + 1.0, -1.0, 1.5, f64::NAN, f64::INFINITY, 65_536.0] {
             assert_eq!(gallery([0.0, bad, 0.0]), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn check_deck_name_length_cap() {
+        let widest = r#"{"card_id":65535,"idolized":false,"skill_level":255,"sis_slots":255,"cap_level":65535}"#;
+        let name = serde_json::to_string(&"\u{1}".repeat(MAX_NAME_CHARS)).unwrap();
+        let entries = vec![widest; card::MAX_CARDS].join(",");
+        let json = format!(
+            r#"{{"name":{name},"gallery":[{MAX_GALLERY},{MAX_GALLERY},{MAX_GALLERY}],"entries":[{entries}]}}"#
+        );
+        let deck: card::Deck = serde_json::from_str(&json).unwrap();
+        let written = deck.to_json().unwrap();
+        assert!(written.len() <= MAX_DECK_BYTES, "{}", written.len());
     }
 }

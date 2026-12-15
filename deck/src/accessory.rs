@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use simulator::accessory::{AccessoryDb, AccessoryId, AccessoryIdx, StatRows};
 use simulator::scalar::Stats;
 
-use crate::manager::{Entry, EntryId, Manager, Repairs, Slots};
+use crate::manager::{Entry, EntryId, Manager, Name, Repairs, Slots};
 use crate::skill_level;
 
 pub const MAX_ACCESSORIES: usize = 300;
@@ -71,7 +71,7 @@ impl Entry for AccessoryEntry {
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Accessories {
-    pub name: String,
+    pub name: Name,
     entries: Slots<AccessoryEntry>,
 }
 
@@ -89,7 +89,7 @@ impl Manager for Accessories {
 
 impl Accessories {
     #[must_use]
-    pub const fn new(name: String) -> Self {
+    pub const fn new(name: Name) -> Self {
         Self { name, entries: Slots::empty() }
     }
 
@@ -116,7 +116,7 @@ impl Accessories {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::{Accessories, AccessoryEntry, MAX_ACCESSORIES, Problem};
-    use crate::manager::{EntryId, Manager};
+    use crate::manager::{EntryId, Manager, Name};
     use crate::skill_level;
     use simulator::accessory::{
         Accessory, AccessoryArena, AccessoryDb, AccessoryId, AccessoryMeta, STAT_ROWS, StatArena,
@@ -202,7 +202,7 @@ pub(crate) mod tests {
     }
 
     fn box_of(name: &str) -> Accessories {
-        Accessories::new(name.to_owned())
+        Accessories::new(Name::new(name).unwrap())
     }
 
     #[test]
@@ -280,7 +280,7 @@ pub(crate) mod tests {
         assert!(!String::from_utf8(json.clone()).unwrap().contains("null"));
 
         let back = Accessories::parse(&json, &db).unwrap();
-        assert_eq!(back.value.name, "mine");
+        assert_eq!(back.value.name.as_str(), "mine");
         assert_eq!(back.value.len(), 1);
         assert_eq!(back.value.get(first).map(AccessoryEntry::acc_id), Some(AccessoryId(9)));
         assert_eq!(back.value.get(second), None);

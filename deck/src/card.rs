@@ -11,7 +11,7 @@ use simulator::card::{CardDb, CardId, CardIdx};
 use simulator::scalar::{Attribute, Form, Rarity};
 
 use crate::level_cap::{self, LevelCaps};
-use crate::manager::{Entry, EntryId, Flag, Manager, Repairs, Slots};
+use crate::manager::{Entry, EntryId, Flag, Manager, Name, Repairs, Slots};
 use crate::skill_level;
 
 /// This essentially determines the search space I really should make this
@@ -313,7 +313,7 @@ impl Choices {
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Deck {
-    pub name: String,
+    pub name: Name,
     #[serde(default)]
     pub gallery: Gallery,
     entries: Slots<DeckEntry>,
@@ -333,7 +333,7 @@ impl Manager for Deck {
 
 impl Deck {
     #[must_use]
-    pub const fn new(name: String, gallery: Gallery) -> Self {
+    pub const fn new(name: Name, gallery: Gallery) -> Self {
         Self { name, gallery, entries: Slots::empty() }
     }
 
@@ -423,7 +423,7 @@ impl Deck {
 pub(crate) mod tests {
     use super::{Deck, DeckEntry, Gallery, MAX_CARDS, MAX_GALLERY, Problem, Repair};
     use crate::level_cap::{self, tests::corpus, tests::meta};
-    use crate::manager::{EntryId, Manager, Repaired, Repairs};
+    use crate::manager::{EntryId, MAX_NAME_CHARS, Manager, Name, Repaired, Repairs};
     use crate::skill_level;
     use core::num::NonZeroU8;
     use simulator::card::{Card, CardDb, CardId, LeaderId, LeaderSkill, LeaderTargets};
@@ -470,7 +470,7 @@ pub(crate) mod tests {
     }
 
     fn deck() -> Deck {
-        Deck::new("test".to_owned(), Gallery::default())
+        Deck::new(Name::new("test").unwrap(), Gallery::default())
     }
 
     #[test]
@@ -621,6 +621,22 @@ pub(crate) mod tests {
                 "`parse` accepted a gallery serde should not have built you absolute buffoon"
             ),
         }
+    }
+
+    #[test]
+    fn check_name_cap_characters() {
+        assert!(Name::new("ü".repeat(MAX_NAME_CHARS)).is_some());
+        assert!(Name::new("😀".repeat(MAX_NAME_CHARS)).is_some());
+        assert!(Name::new("a".repeat(MAX_NAME_CHARS + 1)).is_none());
+        assert!(Name::new("").is_some());
+    }
+
+    #[test]
+    fn check_name_cap_rejection() {
+        let long = "a".repeat(MAX_NAME_CHARS + 1);
+        let json = format!(r#"{{"name":"{long}","entries":[]}}"#);
+        let err = Deck::parse(json.as_bytes(), &cards()).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
     }
 
     #[test]

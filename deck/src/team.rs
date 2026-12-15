@@ -376,7 +376,7 @@ mod tests {
     use super::{Context, Problem, Team, TeamSlot};
     use crate::accessory::{Accessories, tests::accessories};
     use crate::card::{Deck, Gallery, tests::cards};
-    use crate::manager::{EntryId, Manager};
+    use crate::manager::{EntryId, Manager, Name};
     use crate::sis::{SisInventory, tests::sis};
     use simulator::accessory::{AccessoryDb, AccessoryId};
     use simulator::card::{CardDb, CardId, LeaderId};
@@ -396,9 +396,9 @@ mod tests {
             cards: cards(),
             acc_db: accessories(),
             sis_db: sis(),
-            deck: Deck::new("d".to_owned(), Gallery::default()),
-            accessories: Accessories::new("a".to_owned()),
-            inventory: SisInventory::new("s".to_owned()),
+            deck: Deck::new(Name::new("d").unwrap(), Gallery::default()),
+            accessories: Accessories::new(Name::new("a").unwrap()),
+            inventory: SisInventory::new(Name::new("s").unwrap()),
         }
     }
 

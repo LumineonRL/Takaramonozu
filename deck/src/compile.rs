@@ -788,7 +788,7 @@ mod tests {
     use crate::accessory::{Accessories, tests::accessories};
     use crate::card::{Deck, Gallery, tests::cards};
     use crate::level_cap::{LevelCaps, tests::corpus};
-    use crate::manager::EntryId;
+    use crate::manager::{EntryId, Name};
     use crate::sis::{SisInventory, tests::sis};
     use crate::team::{CENTER, Context, Team};
     use simulator::accessory::{AccessoryDb, AccessoryId};
@@ -814,9 +814,9 @@ mod tests {
             acc_db: accessories(),
             sis_db: sis(),
             caps: corpus(),
-            deck: Deck::new("d".to_owned(), Gallery::default()),
-            accessories: Accessories::new("a".to_owned()),
-            inventory: SisInventory::new("s".to_owned()),
+            deck: Deck::new(Name::new("d").unwrap(), Gallery::default()),
+            accessories: Accessories::new(Name::new("a").unwrap()),
+            inventory: SisInventory::new(Name::new("s").unwrap()),
         }
     }
 
@@ -1286,7 +1286,7 @@ mod tests {
         let (minami, honoka, eli, kotori) =
             (CharacterId(40), CharacterId(1), CharacterId(2), CharacterId(3));
         let chars = [
-            Some(minami),
+            Some(minami), // ha ha I fooled! Minami is the name of an N character too!
             Some(CharacterId(41)),
             Some(CharacterId(42)),
             Some(honoka),

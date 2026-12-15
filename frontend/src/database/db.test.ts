@@ -14,6 +14,7 @@ const read = (path: string) => readFileSync(new URL(path, ROOT))
 initSync({ module: read('frontend/src/wasm/bindings_bg.wasm') })
 
 const MAX_GALLERY = 5002
+const MAX_NAME_CHARS = 100
 const index = JSON.parse(read('archive/cards-index.json').toString()) as CardIndex
 
 test('all cards in cards.rkyv', () => {
@@ -235,6 +236,7 @@ test('reject non-deck file when loading a deck', () => {
         [JSON.stringify({ name: 'g', gallery: [MAX_GALLERY + 1, 0, 0], entries: [] }), new RegExp(`gallery bonus past ${MAX_GALLERY}`)],
         [JSON.stringify({ name: 'id', entries: [{ ...entry, card_id: 65536 + 64 }] }), /65600/],
         [JSON.stringify({ name: 'row', entries: [{ card_id: 64 }] }), /missing field/],
+        [JSON.stringify({ name: 'a'.repeat(MAX_NAME_CHARS + 1), entries: [] }), new RegExp(`name over ${MAX_NAME_CHARS} characters`)],
     ] as const) {
         throws(() => parseDeck(cards, text), why, text)
     }
@@ -262,6 +264,23 @@ test('gallery uses integers in 0 to max_gallery', () => {
     deepStrictEqual(Array.from(deck.gallery()), [1, 2, MAX_GALLERY])
     deepStrictEqual((JSON.parse(deck.to_json()) as DeckFile).gallery, [1, 2, MAX_GALLERY])
     deck.free()
+})
+
+test('file name character limit', () => {
+    // Today I learned that VSC displays emoji if you paste them in.
+    // I had to search engine an emoji website to copy and paste from.
+    // I don't know where people normally get their emoji from.
+    for (const name of ['', 'a'.repeat(MAX_NAME_CHARS), '😀'.repeat(MAX_NAME_CHARS)]) {
+        const deck = new Deck(name)
+        equal(deck.name(), name)
+        const back = parseDeck(cards, deck.to_json()).deck
+        equal(back.name(), name)
+        deck.free()
+        back.free()
+    }
+    for (const name of ['a'.repeat(MAX_NAME_CHARS + 1), '😀'.repeat(MAX_NAME_CHARS + 1)]) {
+        throws(() => new Deck(name), new RegExp(`name over ${MAX_NAME_CHARS} characters`))
+    }
 })
 
 test('deck exports', () => {

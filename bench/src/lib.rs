@@ -16,7 +16,7 @@ use deck::accessory::Accessories;
 use deck::card::{Deck, Gallery};
 use deck::compile::compile;
 use deck::level_cap::{self, LevelCaps};
-use deck::manager::{EntryId, Repairs};
+use deck::manager::{EntryId, Name, Repairs};
 use deck::sis::SisInventory;
 use deck::team::{Context, LANES, Team};
 use serde::{Deserialize, Serialize};
@@ -228,9 +228,10 @@ impl Archives {
 
     fn build(&self, spec: &Spec, matching: Matching) -> Result<Built, Failed> {
         let cards = &self.cards;
-        let mut deck = Deck::new(spec.name.clone(), Gallery::default());
-        let mut accessories = Accessories::new(spec.name.clone());
-        let mut inventory = SisInventory::new(spec.name.clone());
+        let name = Name::new(spec.name.as_str()).ok_or("name too long")?;
+        let mut deck = Deck::new(name.clone(), Gallery::default());
+        let mut accessories = Accessories::new(name.clone());
+        let mut inventory = SisInventory::new(name);
         let mut owned: Vec<(EntryId, Option<EntryId>, Vec<EntryId>)> = Vec::with_capacity(LANES);
         for lane in &spec.lanes {
             let card_id = CardId(lane.card);
