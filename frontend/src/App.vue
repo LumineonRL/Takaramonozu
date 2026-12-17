@@ -6,6 +6,7 @@ import DeckEntries from './components/DeckEntries.vue'
 import EntryDialog from './components/EntryDialog.vue'
 import LoadReport from './components/LoadReport.vue'
 import MemoryGallery from './components/MemoryGallery.vue'
+import { pageOf, PAGES } from './core/pages'
 import { loadCards, type CardIndex, type CardRow } from './database/cards'
 import {
     deckFileName,
@@ -22,6 +23,9 @@ import {
     type Picks,
 } from './database/db'
 import { Deck, max_gallery, type Cards } from './wasm/bindings.js'
+
+const page = ref(pageOf(location.hash))
+window.addEventListener('hashchange', () => (page.value = pageOf(location.hash)))
 
 const index = ref<CardIndex>()
 const error = ref<string>()
@@ -276,31 +280,40 @@ function download(fileName: string, text: string) {
 </script>
 
 <template>
-    <main>
+    <header>
         <h1>LLSIF Team Builder</h1>
+        <nav aria-label="Pages">
+            <a v-for="{ id, label } in PAGES" :key="id" :href="`#${id}`" :aria-current="page === id ? 'page' : undefined">
+                {{ label }}
+            </a>
+        </nav>
+    </header>
+    <main>
         <p v-if="dbError">{{ dbError }}</p>
-        <section v-if="deck">
-            <div class="actions">
-                <button type="button" @click="fileInput?.click()">Import</button>
-                <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
-                <button type="button" @click="exportDeck">Export</button>
-                <button type="button" :disabled="entries.length === 0" @click="clearDeck">Clear deck</button>
-            </div>
-            <MemoryGallery :values="gallery" :max="max_gallery()" :error="galleryError" @set="setGallery" />
-            <p v-if="saveError" role="alert">Save failed: {{ saveError }} Export to keep this deck.</p>
-            <LoadReport v-if="loadNotice" v-bind="loadNotice" :cards="byId" @dismiss="dismissNotice">
-                <button v-if="unreadable" type="button" @click="download('saved-deck.json', unreadable)">
-                    Download what was saved
-                </button>
-            </LoadReport>
-            <DeckEntries v-if="entries.length > 0" :entries="entries" :cards="byId" @pick="openEdit" />
-            <p v-else>Search below to add cards.</p>
-        </section>
-        <p v-if="error">{{ error }}</p>
-        <template v-else-if="index">
-            <CardSearch :cards="index.cards" :addable="deck !== undefined" @add="openAdd" />
-        </template>
-        <p v-else>Loading cards…</p>
+        <p v-if="saveError" role="alert">Save failed: {{ saveError }} Export to keep this deck.</p>
+        <LoadReport v-if="loadNotice" v-bind="loadNotice" :cards="byId" @dismiss="dismissNotice">
+            <button v-if="unreadable" type="button" @click="download('saved-deck.json', unreadable)">
+                Download
+            </button>
+        </LoadReport>
+        <div v-show="page === 'deck'">
+            <section v-if="deck">
+                <div class="actions">
+                    <button type="button" @click="fileInput?.click()">Import</button>
+                    <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
+                    <button type="button" @click="exportDeck">Export</button>
+                    <button type="button" :disabled="entries.length === 0" @click="clearDeck">Clear deck</button>
+                </div>
+                <MemoryGallery :values="gallery" :max="max_gallery()" :error="galleryError" @set="setGallery" />
+                <DeckEntries v-if="entries.length > 0" :entries="entries" :cards="byId" @pick="openEdit" />
+                <p v-else>Search below to add cards.</p>
+            </section>
+            <p v-if="error">{{ error }}</p>
+            <template v-else-if="index">
+                <CardSearch :cards="index.cards" :addable="deck !== undefined" @add="openAdd" />
+            </template>
+            <p v-else>Loading cards…</p>
+        </div>
         <EntryDialog
             v-if="dialog"
             :key="dialog.entry ?? `add ${dialog.card.card_id}`"
@@ -325,6 +338,67 @@ function download(fileName: string, text: string) {
 </template>
 
 <style scoped>
+:global(body) {
+    margin: 0;
+}
+header {
+    padding-top: 1rem;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+    box-shadow:
+        0 10px 15px -3px rgb(0 0 0 / 0.1),
+        0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+h1 {
+    margin: 0;
+    text-align: center;
+    font-size: 1.5rem;
+    line-height: 2rem;
+}
+nav {
+    display: flex;
+    max-width: 42rem;
+    margin: 1rem auto 0;
+}
+nav a {
+    flex: 1 1 0;
+    padding: 0.5rem;
+    border-bottom: 2px solid transparent;
+    color: inherit;
+    text-align: center;
+    text-decoration: none;
+    transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+nav a:hover {
+    border-bottom-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+nav a:active {
+    border-bottom-color: color-mix(in srgb, currentColor 25%, transparent);
+}
+nav a[aria-current='page'] {
+    border-bottom-color: currentColor;
+}
+main {
+    padding: 1rem;
+}
+@media (min-width: 640px) {
+    header {
+        padding-top: 2rem;
+        margin-bottom: 1rem;
+    }
+    h1 {
+        font-size: 3rem;
+        line-height: 1;
+    }
+    nav {
+        margin-top: 2rem;
+    }
+    nav a {
+        padding: 1rem;
+    }
+    main {
+        margin-bottom: 1rem;
+    }
+}
 .actions {
     display: flex;
     gap: 0.5em;
