@@ -37,6 +37,11 @@ fn main() -> Result<(), Failed> {
     archive::write(&acc_path, &accessories)?;
     report(&acc_path, "accessories", accessories.len())?;
 
+    let acc_index_path = out.join("accessories-index.json");
+    let acc_index = preprocess::index::accessories(&accessories, &cards.roster);
+    std::fs::write(&acc_index_path, serde_json::to_vec(&acc_index)?)?;
+    report(&acc_index_path, "accessories indexed", accessories.len())?;
+
     let sis = preprocess::sis(&data, &cards.roster)?;
     let sis_path = out.join("sis.rkyv");
     archive::write(&sis_path, &sis)?;

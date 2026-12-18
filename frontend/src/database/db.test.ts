@@ -4,6 +4,7 @@ import { deepStrictEqual, equal, rejects, throws } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
+import type { AccessoryIndex } from './accessories'
 import type { CardIndex } from './cards'
 import { deckFileName, parseDeck, readDeckFile, readEntries, SAVED_DECK, saveDeck, savedDeck, type Choices, type DeckFile } from './db.ts'
 import { Cards, Deck, initSync, max_deck_bytes, max_gallery } from '../wasm/bindings.js'
@@ -21,6 +22,12 @@ test('all cards in cards.rkyv', () => {
     const cards = new Cards(read('archive/cards.rkyv'))
     equal(cards.len(), index.cards.length)
     cards.free()
+})
+
+test('accessory index rows are acc_ids', () => {
+    const accs = JSON.parse(read('archive/accessories-index.json').toString()) as AccessoryIndex
+    const raw = JSON.parse(read('data/accessories.json').toString()) as Record<string, unknown>
+    deepStrictEqual(accs.accessories.map((a) => a.acc_id), Object.keys(raw).map(Number))
 })
 
 test('corrupt header refused', () => {

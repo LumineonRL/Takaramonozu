@@ -8,8 +8,10 @@
 //! For now at least. I'm just trying to get the frontend moving but maybe there will be another solution.
 
 use serde::Serialize;
+use simulator::accessory::AccessoryDb;
 use simulator::archive::Kind;
 use simulator::card::CardDb;
+use simulator::scalar::Roster;
 use simulator::skill::SkillRows;
 
 use crate::load::convert;
@@ -58,6 +60,38 @@ pub fn cards(db: &CardDb) -> CardIndex<'_> {
     CardIndex { version: CardDb::VERSION, cards }
 }
 
+#[derive(Serialize)]
+pub struct AccessoryIndex<'a> {
+    pub version: u32,
+    pub accessories: Vec<AccessoryRow<'a>>,
+}
+
+#[derive(Serialize)]
+pub struct AccessoryRow<'a> {
+    pub acc_id: u16,
+    pub name: &'a str,
+    pub card_id: Option<u16>,
+    pub character: Option<&'a str>,
+}
+
+/// # Panics
+/// Invalid character
+#[must_use]
+#[expect(clippy::expect_used, reason = "characters are valid")]
+pub fn accessories<'a>(db: &'a AccessoryDb, roster: &'a Roster) -> AccessoryIndex<'a> {
+    let accessories = db
+        .meta
+        .iter()
+        .map(|meta| AccessoryRow {
+            acc_id: meta.acc_id.0,
+            name: &meta.name,
+            card_id: meta.card_id.map(|id| id.0),
+            character: meta.character.map(|c| roster.name(roster.base(c)).expect("names")),
+        })
+        .collect();
+    AccessoryIndex { version: AccessoryDb::VERSION, accessories }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -89,6 +123,28 @@ mod tests {
             let skill = c.skill.is_present();
             assert_eq!(row.effect, skill.then_some(c.skill.effect.as_str()));
             assert_eq!(row.trigger, skill.then_some(c.skill.activation.as_str()));
+        }
+    }
+
+    #[test]
+    fn check_accessory_rows() {
+        let cards = crate::cards(data()).unwrap_or_else(|e| panic!("corpus is valid: {e}"));
+        let db =
+            crate::accessories(data(), &cards).unwrap_or_else(|e| panic!("corpus is valid: {e}"));
+        let index = accessories(&db, &cards.roster);
+        assert_eq!(index.version, AccessoryDb::VERSION);
+        assert_eq!(index.accessories.len(), 549);
+
+        let raw: std::collections::BTreeMap<u16, serde_json::Value> = serde_json::from_slice(
+            &std::fs::read(data().join("accessories.json")).expect("data file"),
+        )
+        .expect("schema");
+        assert!(index.accessories.iter().map(|r| r.acc_id).eq(raw.keys().copied()));
+        for (row, a) in index.accessories.iter().zip(raw.values()) {
+            assert_eq!(Some(row.name), a["name"].as_str());
+            let card_id = a["card_id"].as_str().and_then(|s| s.parse().ok());
+            assert_eq!(row.card_id, card_id);
+            assert_eq!(row.character, a["character"].as_str().filter(|s| !s.is_empty()));
         }
     }
 
