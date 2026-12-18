@@ -41,32 +41,34 @@ function glossed(words: Map<string, string>): string {
         </dl>
         <p v-if="query.trim() && found.length === 0">No cards match.</p>
         <p v-if="found.length > LIMIT">Showing {{ LIMIT }} of {{ found.length }}.</p>
-        <table v-if="found.length > 0">
-            <thead>
-                <tr>
-                    <th v-if="addable"></th>
-                    <th></th>
-                    <th>#</th>
-                    <th>Name</th>
-                    <th>Rarity</th>
-                    <th>Attribute</th>
-                    <th>Effect</th>
-                    <th>Trigger</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr v-for="card in found.slice(0, LIMIT)" :key="card.card_id">
-                    <td v-if="addable"><button type="button" @click="emit('add', card)">Add</button></td>
-                    <td><CardIcon :card="card" idolized /></td>
-                    <td>{{ card.card_id }}</td>
-                    <td>{{ card.name }}</td>
-                    <td>{{ card.rarity }}{{ card.promo ? ' promo' : '' }}</td>
-                    <td>{{ card.attribute }}</td>
-                    <td>{{ card.effect ?? '—' }}</td>
-                    <td>{{ card.trigger ?? '—' }}</td>
-                </tr>
-            </tbody>
-        </table>
+        <div v-if="found.length > 0" class="results">
+            <table>
+                <thead>
+                    <tr>
+                        <th v-if="addable"></th>
+                        <th></th>
+                        <th>#</th>
+                        <th>Name</th>
+                        <th>Rarity</th>
+                        <th>Attribute</th>
+                        <th>Effect</th>
+                        <th>Trigger</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="card in found.slice(0, LIMIT)" :key="card.card_id">
+                        <td v-if="addable"><button type="button" @click="emit('add', card)">Add</button></td>
+                        <td><CardIcon :card="card" idolized /></td>
+                        <td>{{ card.card_id }}</td>
+                        <td>{{ card.name }}</td>
+                        <td>{{ card.rarity }}{{ card.promo ? ' promo' : '' }}</td>
+                        <td>{{ card.attribute }}</td>
+                        <td>{{ card.effect ?? '—' }}</td>
+                        <td>{{ card.trigger ?? '—' }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     </section>
 </template>
 
@@ -81,6 +83,9 @@ dt {
 }
 dd {
     margin: 0;
+}
+.results {
+    overflow-x: auto;
 }
 th {
     text-align: left;
