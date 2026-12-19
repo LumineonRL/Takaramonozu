@@ -5,6 +5,7 @@ use core::fmt::Display;
 use deck::accessory::{self, Problem as AccessoryProblem};
 use deck::card::{self, Choices, Gallery, MAX_GALLERY, Problem, Repair};
 use deck::manager::{EntryId, Loaded, MAX_NAME_CHARS, Manager as _, Name, Repairs};
+use deck::skill_level;
 use rkyv::rancor;
 use rkyv::util::AlignedVec;
 use serde::Serialize;
@@ -28,6 +29,16 @@ pub fn max_deck_bytes() -> usize {
 #[must_use]
 pub fn max_gallery() -> u32 {
     MAX_GALLERY
+}
+
+/// Specifically for accessory skill level.
+/// The equivalent version for Cards is `choices`, since cards have significantly more options.
+/// I thought about making `choices` for accessories but like, skill level is the only "choice"
+/// and I chose the path of least resistance over the path of cleanest abstraction.
+#[wasm_bindgen]
+#[must_use]
+pub fn skill_level_range() -> Vec<u8> {
+    vec![skill_level::MIN_LEVEL, skill_level::MAX_LEVEL]
 }
 
 /// `cards.rkyv`
@@ -255,6 +266,24 @@ impl AccessoryInventory {
             return Err(JsError::new(&words(&problems)));
         };
         entry(self.0.add(&accessories.0, AccessoryId(acc_id), skill_level))
+    }
+
+    /// # Errors
+    /// invalid entry, invalid skill level
+    pub fn edit(
+        &mut self,
+        accessories: &Accessories,
+        entry: f64,
+        skill_level: f64,
+    ) -> Result<(), JsError> {
+        let id = entry_id(entry).ok_or_else(invalid_entry)?;
+        let skill_level = whole_u8(skill_level)
+            .ok_or_else(|| JsError::new(&AccessoryProblem::SkillLevel.to_string()))?;
+        match self.0.edit(&accessories.0, id, skill_level) {
+            None => Err(invalid_entry()),
+            Some(Ok(_)) => Ok(()),
+            Some(Err(problems)) => Err(JsError::new(&words(&problems))),
+        }
     }
 
     /// # Errors

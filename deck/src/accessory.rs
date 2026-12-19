@@ -116,6 +116,16 @@ impl Accessories {
         self.entries.add(accessories, AccessoryEntry::new(acc_id, skill_level))
     }
 
+    pub fn edit(
+        &mut self,
+        accessories: &AccessoryDb,
+        id: EntryId,
+        skill_level: u8,
+    ) -> Option<Result<Repairs, Vec<Problem>>> {
+        let acc_id = self.get(id)?.acc_id;
+        self.entries.replace(accessories, id, AccessoryEntry::new(acc_id, skill_level))
+    }
+
     #[must_use]
     pub fn stats(&self, id: EntryId, accessories: &AccessoryDb) -> Option<Stats> {
         let entry = self.get(id)?;
@@ -128,7 +138,7 @@ impl Accessories {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::{Accessories, AccessoryEntry, MAX_ACCESSORIES, Problem};
-    use crate::manager::{EntryId, Manager, Name};
+    use crate::manager::{EntryId, Manager, Name, Repairs};
     use crate::skill_level;
     use simulator::accessory::{
         Accessory, AccessoryArena, AccessoryDb, AccessoryId, AccessoryMeta, STAT_ROWS, StatArena,
@@ -251,6 +261,43 @@ pub(crate) mod tests {
         let (id, repairs) = a.add(&db, AccessoryId(7), skill_level::MAX_LEVEL).unwrap();
         assert!(repairs.is_empty(), "an accessory has nothing to repair");
         assert_eq!(a.get(id).map(AccessoryEntry::skill_level), Some(skill_level::MAX_LEVEL));
+    }
+
+    #[test]
+    fn check_edit() {
+        let (db, mut a) = (accessories(), box_of("test"));
+        let (first, _) = a.add(&db, AccessoryId(7), 1).unwrap();
+        let (second, _) = a.add(&db, AccessoryId(9), 1).unwrap();
+
+        assert_eq!(a.edit(&db, first, 8), Some(Ok(Repairs::default())));
+        let fields = |e: AccessoryEntry| (e.acc_id(), e.skill_level());
+        assert_eq!(a.get(first).map(fields), Some((AccessoryId(7), 8)));
+        assert_eq!(a.get(second).map(fields), Some((AccessoryId(9), 1)));
+        assert_eq!(a.len(), 2);
+    }
+
+    #[test]
+    fn check_rejected_edit_doesnt_change_entry() {
+        let (db, mut a) = (accessories(), box_of("test"));
+        let (id, _) = a.add(&db, AccessoryId(7), 3).unwrap();
+        let before = a.get(id);
+
+        assert_eq!(
+            a.edit(&db, id, skill_level::MAX_LEVEL + 1),
+            Some(Err(vec![Problem::SkillLevel]))
+        );
+        assert_eq!(a.edit(&db, id, 0), Some(Err(vec![Problem::SkillLevel])));
+        assert_eq!(a.get(id), before);
+    }
+
+    #[test]
+    fn check_edit_needs_entry() {
+        let (db, mut a) = (accessories(), box_of("test"));
+        let (id, _) = a.add(&db, AccessoryId(7), 1).unwrap();
+        a.remove(id);
+        assert_eq!(a.edit(&db, id, 1), None);
+        assert_eq!(a.edit(&db, EntryId::from_index(5), 1), None);
+        assert!(a.is_empty());
     }
 
     #[test]

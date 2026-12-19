@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import type { AccessoryIndex } from './accessories'
-import { Accessories, AccessoryInventory, initSync } from '../wasm/bindings.js'
+import { Accessories, AccessoryInventory, initSync, skill_level_range } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, ROOT))
@@ -55,6 +55,30 @@ test('accessory remove', () => {
     equal(inv.add(accessories, second!, 2), 1)
     equal(inv.len(), 3)
     inv.free()
+})
+
+test('accessory edit keeps id and position', () => {
+    const inv = new AccessoryInventory('edit')
+    for (const id of [first!, second!, first!]) {
+        inv.add(accessories, id, 1)
+    }
+    const levels = () => (JSON.parse(inv.to_json()) as AccessoryFile).entries.map((e) => [e.acc_id, e.skill_level])
+    inv.edit(accessories, 1, 6)
+    deepStrictEqual(Array.from(inv.ids()), [0, 1, 2])
+    deepStrictEqual(levels(), [[first, 1], [second, 6], [first, 1]])
+    for (const level of [0, 9, 1.5, NaN]) {
+        throws(() => inv.edit(accessories, 1, level), /skill level not in 1\.\.=8/, String(level))
+    }
+    inv.remove(2)
+    for (const entry of [2, 3, -1, 0.5]) {
+        throws(() => inv.edit(accessories, entry, 4), /no such entry/, String(entry))
+    }
+    deepStrictEqual(levels(), [[first, 1], [second, 6]])
+    inv.free()
+})
+
+test('skill_level_range', () => {
+    deepStrictEqual(Array.from(skill_level_range()), [1, 8])
 })
 
 test('accessory to_json', () => {
