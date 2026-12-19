@@ -1,10 +1,14 @@
 //! Needed to access `simulator` and `deck` in a browser.
 
+use core::fmt::Display;
+
+use deck::accessory::{self, Problem as AccessoryProblem};
 use deck::card::{self, Choices, Gallery, MAX_GALLERY, Problem, Repair};
 use deck::manager::{EntryId, Loaded, MAX_NAME_CHARS, Manager as _, Name, Repairs};
 use rkyv::rancor;
 use rkyv::util::AlignedVec;
 use serde::Serialize;
+use simulator::accessory::{AccessoryDb, AccessoryId};
 use simulator::archive::Mapped;
 use simulator::card::{CardDb, CardId};
 use simulator::scalar::Attribute;
@@ -194,6 +198,99 @@ impl Deck {
     }
 }
 
+/// `accessories.rkyv`
+#[wasm_bindgen]
+pub struct Accessories(AccessoryDb);
+
+#[wasm_bindgen]
+impl Accessories {
+    /// # Errors
+    /// Invalid accessory archive
+    #[wasm_bindgen(constructor)]
+    pub fn new(bytes: &[u8]) -> Result<Self, JsError> {
+        // SAFETY: see `Cards::new`.
+        let mapped = unsafe { Mapped::<AccessoryDb, AlignedVec>::from_bytes(bytes) }?;
+        let db = rkyv::deserialize::<AccessoryDb, rancor::Error>(mapped.root())?;
+        Ok(Self(db))
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+#[wasm_bindgen]
+pub struct AccessoryInventory(accessory::Accessories);
+
+#[wasm_bindgen]
+impl AccessoryInventory {
+    /// # Errors
+    /// Over [`MAX_NAME_CHARS`] characters.
+    #[wasm_bindgen(constructor)]
+    pub fn new(name: String) -> Result<Self, JsError> {
+        let name = Name::new(name)
+            .ok_or_else(|| JsError::new(&format!("name over {MAX_NAME_CHARS} characters")))?;
+        Ok(Self(accessory::Accessories::new(name)))
+    }
+
+    /// # Errors
+    /// unknown accessory, invalid skill level, full inventory
+    pub fn add(
+        &mut self,
+        accessories: &Accessories,
+        acc_id: f64,
+        skill_level: f64,
+    ) -> Result<usize, JsError> {
+        let acc_id = whole_u16(acc_id).ok_or(AccessoryProblem::UnknownAccessory);
+        let skill_level = whole_u8(skill_level).ok_or(AccessoryProblem::SkillLevel);
+        let (Ok(acc_id), Ok(skill_level)) = (acc_id, skill_level) else {
+            let problems: Vec<_> =
+                [acc_id.err(), skill_level.err()].into_iter().flatten().collect();
+            return Err(JsError::new(&words(&problems)));
+        };
+        entry(self.0.add(&accessories.0, AccessoryId(acc_id), skill_level))
+    }
+
+    /// # Errors
+    /// invalid entry
+    pub fn remove(&mut self, entry: f64) -> Result<(), JsError> {
+        let id = entry_id(entry).ok_or_else(invalid_entry)?;
+        self.0.remove(id).map(drop).ok_or_else(invalid_entry)
+    }
+
+    #[must_use]
+    pub fn name(&self) -> String {
+        self.0.name.as_str().to_owned()
+    }
+
+    #[must_use]
+    pub fn ids(&self) -> Vec<usize> {
+        self.0.entries().map(|(id, _)| id.index()).collect()
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// # Errors
+    /// As `Deck::to_json`.
+    pub fn to_json(&self) -> Result<String, JsError> {
+        Ok(String::from_utf8(self.0.to_json()?)?)
+    }
+}
+
 #[wasm_bindgen]
 pub struct LoadedDeck {
     deck: card::Deck,
@@ -256,7 +353,10 @@ impl Report {
     }
 }
 
-fn entry(added: Result<(EntryId, Repairs), Vec<Problem>>) -> Result<usize, JsError> {
+fn entry<P>(added: Result<(EntryId, Repairs), Vec<P>>) -> Result<usize, JsError>
+where
+    P: Display,
+{
     match added {
         Ok((id, _)) => Ok(id.index()),
         Err(problems) => Err(JsError::new(&words(&problems))),
@@ -291,7 +391,10 @@ fn gallery(values: [f64; 3]) -> Option<Gallery> {
     Gallery::new([smile?, pure?, cool?].map(u32::from))
 }
 
-fn words(problems: &[Problem]) -> String {
+fn words<P>(problems: &[P]) -> String
+where
+    P: Display,
+{
     problems.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
 }
 

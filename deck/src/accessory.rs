@@ -1,5 +1,7 @@
 //! Every accessory a user owns and its skill level.
 
+use core::fmt;
+
 use serde::{Deserialize, Serialize};
 
 use simulator::accessory::{AccessoryDb, AccessoryId, AccessoryIdx, StatRows};
@@ -15,6 +17,16 @@ pub enum Problem {
     UnknownAccessory,
     SkillLevel,
     Full,
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::UnknownAccessory => "invalid acc_id",
+            Self::SkillLevel => "skill level not in 1..=8",
+            Self::Full => "accessory inventory is full",
+        })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
