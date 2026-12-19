@@ -109,7 +109,7 @@ test('SL and sis bounds are validated', () => {
     const deck = new Deck('picks')
     equal(deck.add(cards, 64, true, 8, slots, 100), 0)
     deepStrictEqual(entries(deck)[0], { card_id: 64, idolized: true, skill_level: 8, sis_slots: slots, cap_level: 100 })
-    throws(() => deck.add(cards, 64, true, 9, slots, 100), /skill level out of 1\.\.=8/)
+    throws(() => deck.add(cards, 64, true, 9, slots, 100), /skill level not in 1\.\.=8/)
     throws(() => deck.add(cards, 64, true, 8, slots + 1, 100), /sis slots/)
     throws(() => deck.add(cards, 64, true, 8.5, slots, 100), /skill level/)
     throws(() => deck.add(cards, 64, true, NaN, NaN, 100), /skill level.*, sis slots/)
@@ -228,7 +228,7 @@ test('deck loader reports rows with invalid data', () => {
         repaired: [{ row: 2, id: 1, card_id: promo.card_id, repairs: ['idolized (card ships pre-idolized)'] }],
         rejected: [
             { row: 1, card_id: 0, problems: ['invalid card_id'] },
-            { row: 3, card_id: 64, problems: ['skill level out of 1..=8'] },
+            { row: 3, card_id: 64, problems: ['skill level not in 1..=8'] },
         ],
     })
     const back = JSON.parse(deck.to_json()) as DeckFile

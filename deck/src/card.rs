@@ -46,7 +46,7 @@ impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::UnknownCard => "invalid card_id",
-            Self::SkillLevel => "skill level out of 1..=8",
+            Self::SkillLevel => "skill level not in 1..=8",
             Self::SisSlots => "sis slots outside of base..=max",
             Self::CapLevel => "cap level outside 100..=500",
             Self::Full => "deck is full",

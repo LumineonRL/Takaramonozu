@@ -13,3 +13,7 @@ export function frameBackground(attribute: Attribute): string {
 export function frameBadge(attribute: Attribute, rarity: Rarity): string {
     return `${ASSETS}/frame/badge_${attribute.toLowerCase()}_${rarity.toLowerCase()}.png`
 }
+
+export function accessoryIcon(accId: number): string {
+    return `${ASSETS}/accessory/${accId}.png`
+}

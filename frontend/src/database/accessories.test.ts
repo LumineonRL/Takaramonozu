@@ -36,7 +36,7 @@ test('accessory add validates using manager', () => {
     throws(() => inv.add(accessories, 0, 1), /invalid acc_id/)
     throws(() => inv.add(accessories, 65536 + first!, 1), /invalid acc_id/)
     for (const level of [0, 9, 1.5, NaN]) {
-        throws(() => inv.add(accessories, first!, level), /skill level out of 1\.\.=8/, String(level))
+        throws(() => inv.add(accessories, first!, level), /skill level not in 1\.\.=8/, String(level))
     }
     throws(() => inv.add(accessories, 0.5, 1.5), /invalid acc_id, skill level/)
     equal(inv.len(), 1)

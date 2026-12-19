@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useTemplateRef } from 'vue'
+import AccessoryPage from './components/AccessoryPage.vue'
 import CardSearch from './components/CardSearch.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import DeckEntries from './components/DeckEntries.vue'
@@ -313,6 +314,9 @@ function download(fileName: string, text: string) {
                 <CardSearch :cards="index.cards" :addable="deck !== undefined" @add="openAdd" />
             </template>
             <p v-else>Loading cards…</p>
+        </div>
+        <div v-show="page === 'accessory'">
+            <AccessoryPage />
         </div>
         <EntryDialog
             v-if="dialog"
