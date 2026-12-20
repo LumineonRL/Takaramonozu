@@ -5,18 +5,24 @@ import AccessoryEntries from './AccessoryEntries.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import LoadReport from './LoadReport.vue'
 import { accessoryIcon } from '../core/assets'
-import { exportInventory } from '../core/download'
+import { download, exportInventory } from '../core/download'
 import { byName } from '../core/names'
 import {
     loadAccessories,
     loadAccessoryDb,
+    parseAccessories,
     readAccessoryEntries,
     readAccessoryFile,
+    SAVED_ACCESSORIES,
+    saveAccessories,
+    savedAccessories,
     type AccessoryEntryRow,
     type AccessoryLoadReport,
     type AccessoryRow,
 } from '../database/accessories'
 import { AccessoryInventory, skill_level_range, type Accessories } from '../wasm/bindings.js'
+
+defineProps<{ active: boolean }>()
 
 const LIMIT = 200
 const rows = ref<AccessoryRow[]>()
@@ -30,11 +36,12 @@ Promise.all([loadAccessories(), loadAccessoryDb()]).then(
         db.value = d
         const [lo, hi] = skill_level_range()
         levels.value = [lo!, hi!]
-        inventory.value = new AccessoryInventory('Accessories')
+        show(restore(d))
     },
     (e: unknown) => (loadError.value = String(e)),
 )
 onUnmounted(() => {
+    window.removeEventListener('storage', onStorage)
     inventory.value?.free()
     db.value?.free()
 })
@@ -66,9 +73,10 @@ function change(apply: (inventory: AccessoryInventory, db: Accessories) => void)
     try {
         apply(inventory.value, db.value)
         entries.value = readAccessoryEntries(inventory.value)
+        autosave(inventory.value)
         dialog.value = undefined
     } catch (e) {
-        dialogError.value = e instanceof Error ? e.message : String(e)
+        dialogError.value = words(e)
     }
 }
 
@@ -95,8 +103,65 @@ function remove() {
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const count = (n: number) => (n === 1 ? '1 accessory' : `${n} accessories`)
 const fileInput = useTemplateRef('file')
-const loadNotice = ref<{ file: string; loaded?: number; report?: AccessoryLoadReport; error?: string }>()
+const loadNotice = ref<{ file: string; loaded?: number; report?: AccessoryLoadReport; error?: string; unreadable?: string }>()
 const confirming = shallowRef<{ message: string; answer: (yes: boolean) => void }>()
+const saveError = ref<string>()
+const SAVED_LABEL = 'Saved accessories'
+
+function show(next: AccessoryInventory) {
+    inventory.value?.free()
+    inventory.value = next
+    dialog.value = undefined
+    entries.value = readAccessoryEntries(next)
+}
+
+function autosave(current: AccessoryInventory) {
+    try {
+        saveAccessories(current)
+        saveError.value = undefined
+    } catch (e) {
+        saveError.value = words(e)
+    }
+}
+
+function restore(accessories: Accessories): AccessoryInventory {
+    let text: string | null = null
+    try {
+        text = savedAccessories()
+    } catch (e) {
+        saveError.value = words(e)
+    }
+    if (text !== null) {
+        try {
+            const { inventory: saved, report } = parseAccessories(accessories, text)
+            if (report.repaired.length > 0 || report.rejected.length > 0) {
+                loadNotice.value = { file: SAVED_LABEL, loaded: saved.len(), report }
+            }
+            return saved
+        } catch (e) {
+            loadNotice.value = { file: SAVED_LABEL, error: words(e), unreadable: text }
+        }
+    }
+    return new AccessoryInventory('Accessories')
+}
+
+function onStorage(e: StorageEvent) {
+    if (e.key !== SAVED_ACCESSORIES || e.newValue === null || !db.value) {
+        return
+    }
+    try {
+        // In case newer save occurs while this event is still queued up.
+        if (e.newValue !== savedAccessories()) {
+            return
+        }
+        const { inventory: next } = parseAccessories(db.value, e.newValue)
+        confirming.value?.answer(false)
+        show(next)
+    } catch {
+        // Keeps current inventory if another tab tries to write bad dad.
+    }
+}
+window.addEventListener('storage', onStorage)
 
 function ask(message: string): Promise<boolean> {
     return new Promise((resolve) => {
@@ -131,26 +196,32 @@ async function importFile() {
         next.free()
         return
     }
-    inventory.value?.free()
-    inventory.value = next
-    dialog.value = undefined
-    entries.value = readAccessoryEntries(next)
+    show(next)
+    autosave(next)
     loadNotice.value = { file: file.name, loaded: n, report }
 }
 </script>
 
 <template>
-    <p v-if="loadError">{{ loadError }}</p>
-    <p v-else-if="!inventory">Loading accessories…</p>
-    <template v-else>
-        <LoadReport
-            v-if="loadNotice"
-            v-bind="loadNotice"
-            :names="byId"
-            :key-of="(r: { acc_id: number }) => r.acc_id"
-            :units="['accessory', 'accessories']"
-            @dismiss="loadNotice = undefined"
-        />
+    <p v-if="saveError" role="alert">Save failed: {{ saveError }} Export to keep these accessories.</p>
+    <LoadReport
+        v-if="loadNotice"
+        :file="loadNotice.file"
+        :loaded="loadNotice.loaded"
+        :report="loadNotice.report"
+        :error="loadNotice.error"
+        :names="byId"
+        :key-of="(r: { acc_id: number }) => r.acc_id"
+        :units="['accessory', 'accessories']"
+        @dismiss="loadNotice = undefined"
+    >
+        <button v-if="loadNotice.unreadable !== undefined" type="button" @click="download('saved-accessories.json', loadNotice.unreadable)">
+            Download
+        </button>
+    </LoadReport>
+    <p v-if="loadError" v-show="active">{{ loadError }}</p>
+    <p v-else-if="!inventory" v-show="active">Loading accessories…</p>
+    <div v-else v-show="active">
         <div class="actions">
             <button type="button" @click="fileInput?.click()">Import</button>
             <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
@@ -201,7 +272,7 @@ async function importFile() {
             @confirm="confirming.answer(true)"
             @cancel="confirming.answer(false)"
         />
-    </template>
+    </div>
 </template>
 
 <style scoped>

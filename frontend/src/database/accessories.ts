@@ -51,6 +51,16 @@ export function parseAccessories(db: Accessories, json: string): { inventory: Ac
     return { inventory: loaded.into_inventory(), report }
 }
 
+export const SAVED_ACCESSORIES = 'inventory.accessories'
+
+export function saveAccessories(inventory: AccessoryInventory, storage: Pick<Storage, 'setItem'> = localStorage) {
+    storage.setItem(SAVED_ACCESSORIES, inventory.to_json())
+}
+
+export function savedAccessories(storage: Pick<Storage, 'getItem'> = localStorage): string | null {
+    return storage.getItem(SAVED_ACCESSORIES)
+}
+
 export async function readAccessoryFile(db: Accessories, file: Blob): Promise<{ inventory: AccessoryInventory; report: AccessoryLoadReport }> {
     const max = max_deck_bytes()
     if (file.size > max) {

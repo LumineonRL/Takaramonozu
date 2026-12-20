@@ -2,7 +2,16 @@ import { deepStrictEqual, equal, rejects, throws } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import { parseAccessories, readAccessoryFile, readAccessoryEntries, type AccessoryIndex } from './accessories.ts'
+import {
+    parseAccessories,
+    readAccessoryFile,
+    readAccessoryEntries,
+    SAVED_ACCESSORIES,
+    saveAccessories,
+    savedAccessories,
+    type AccessoryIndex,
+} from './accessories.ts'
+import { SAVED_DECK } from './db.ts'
 import { Accessories, AccessoryInventory, initSync, max_deck_bytes, skill_level_range } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
@@ -164,4 +173,23 @@ test('accessory export and import', () => {
     deepStrictEqual(report, { repaired: [], rejected: [] })
     inv.free()
     inventory.free()
+})
+
+test('saved accessories independent of deck and I guess sis too eventually', () => {
+    const stored = new Map([[SAVED_DECK, 'my cards']])
+    const storage = {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => void stored.set(key, value),
+    }
+    equal(savedAccessories(storage), null)
+    const inv = new AccessoryInventory('mine')
+    inv.add(accessories, first!, 2)
+    inv.add(accessories, first!, 8)
+    saveAccessories(inv, storage)
+    deepStrictEqual([...stored], [[SAVED_DECK, 'my cards'], [SAVED_ACCESSORIES, inv.to_json()]])
+    const { inventory, report } = parseAccessories(accessories, savedAccessories(storage)!)
+    equal(inventory.to_json(), inv.to_json())
+    deepStrictEqual(report, { repaired: [], rejected: [] })
+    inventory.free()
+    inv.free()
 })

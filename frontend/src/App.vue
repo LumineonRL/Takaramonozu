@@ -287,6 +287,7 @@ async function importFile() {
                 Download
             </button>
         </LoadReport>
+        <AccessoryPage :active="page === 'accessory'" />
         <div v-show="page === 'deck'">
             <section v-if="deck">
                 <div class="actions">
@@ -304,9 +305,6 @@ async function importFile() {
                 <CardSearch :cards="index.cards" :addable="deck !== undefined" @add="openAdd" />
             </template>
             <p v-else>Loading cards…</p>
-        </div>
-        <div v-show="page === 'accessory'">
-            <AccessoryPage />
         </div>
         <EntryDialog
             v-if="dialog"
