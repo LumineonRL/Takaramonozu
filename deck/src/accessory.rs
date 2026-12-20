@@ -329,6 +329,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn check_load_validation() {
+        let db = accessories();
+        let json = br#"{"name": "mine", "entries": [
+            {"acc_id": 7, "skill_level": 3},
+            {"acc_id": 8, "skill_level": 3},
+            {"acc_id": 9, "skill_level": 9},
+            {"acc_id": 11}
+        ]}"#;
+        let loaded = Accessories::parse(json, &db).unwrap();
+        let rejected: Vec<_> = loaded
+            .rejected
+            .iter()
+            .map(|r| (r.row, r.entry.acc_id(), r.problems.clone()))
+            .collect();
+        assert_eq!(
+            rejected,
+            vec![
+                (1, AccessoryId(8), vec![Problem::UnknownAccessory]),
+                (2, AccessoryId(9), vec![Problem::SkillLevel]),
+            ]
+        );
+        assert!(loaded.repaired.is_empty(), "an accessory has nothing to repair");
+        let fields = |(_, e): (EntryId, AccessoryEntry)| (e.acc_id(), e.skill_level());
+        let kept: Vec<_> = loaded.value.entries().map(fields).collect();
+        assert_eq!(kept, vec![(AccessoryId(7), 3), (AccessoryId(11), skill_level::default())]);
+    }
+
+    #[test]
     fn check_a_removal_round_trip() {
         let (db, mut a) = (accessories(), box_of("mine"));
         let first = a.add(&db, AccessoryId(7), 3).unwrap().0;

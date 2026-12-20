@@ -1,4 +1,5 @@
-import init, { Accessories, type AccessoryInventory } from '../wasm/bindings.js'
+import type { Report } from './db'
+import init, { Accessories, AccessoryInventory, max_deck_bytes } from '../wasm/bindings.js'
 
 export interface AccessoryRow {
     acc_id: number
@@ -40,4 +41,20 @@ export function readAccessoryEntries(inventory: AccessoryInventory): AccessoryEn
     const ids = inventory.ids()
     const { entries } = JSON.parse(inventory.to_json()) as { entries: AccessoryFileEntry[] }
     return entries.map((entry, i) => ({ ...entry, id: ids[i]! }))
+}
+
+export type AccessoryLoadReport = Report<{ acc_id: number }>
+
+export function parseAccessories(db: Accessories, json: string): { inventory: AccessoryInventory; report: AccessoryLoadReport } {
+    const loaded = AccessoryInventory.parse(db, json)
+    const report = JSON.parse(loaded.report) as AccessoryLoadReport
+    return { inventory: loaded.into_inventory(), report }
+}
+
+export async function readAccessoryFile(db: Accessories, file: Blob): Promise<{ inventory: AccessoryInventory; report: AccessoryLoadReport }> {
+    const max = max_deck_bytes()
+    if (file.size > max) {
+        throw new Error(`larger than any accessory file (over ${max / 1024} KB)`)
+    }
+    return parseAccessories(db, await file.text())
 }

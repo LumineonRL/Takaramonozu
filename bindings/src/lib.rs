@@ -4,7 +4,7 @@ use core::fmt::Display;
 
 use deck::accessory::{self, Problem as AccessoryProblem};
 use deck::card::{self, Choices, Gallery, MAX_GALLERY, Problem, Repair};
-use deck::manager::{EntryId, Loaded, MAX_NAME_CHARS, Manager as _, Name, Repairs};
+use deck::manager::{Entry, EntryId, Loaded, MAX_NAME_CHARS, Manager, Name, Repairs};
 use deck::skill_level;
 use rkyv::rancor;
 use rkyv::util::AlignedVec;
@@ -99,7 +99,15 @@ impl Deck {
             return Err(JsError::new("Deck file too big."));
         }
         let loaded = card::Deck::parse(json.as_bytes(), &cards.0)?;
-        let report = serde_json::to_string(&Report::of(&loaded))?;
+        let report = Report::of(
+            &loaded,
+            |entry| CardKey { card_id: entry.card_id().0 },
+            |repairs| {
+                let flags = Repair::ALL.into_iter().filter(|&f| repairs.contains(f));
+                flags.map(|f| f.to_string()).collect()
+            },
+        );
+        let report = serde_json::to_string(&report)?;
         Ok(LoadedDeck { deck: loaded.value, report })
     }
 
@@ -287,6 +295,19 @@ impl AccessoryInventory {
     }
 
     /// # Errors
+    /// Over [`MAX_DECK_BYTES`], invalid accessory file, invalid json.
+    pub fn parse(accessories: &Accessories, json: &str) -> Result<LoadedAccessories, JsError> {
+        if json.len() > MAX_DECK_BYTES {
+            return Err(JsError::new("Accessory file too big."));
+        }
+        let loaded = accessory::Accessories::parse(json.as_bytes(), &accessories.0)?;
+        let report =
+            Report::of(&loaded, |entry| AccKey { acc_id: entry.acc_id().0 }, |_| Vec::new());
+        let report = serde_json::to_string(&report)?;
+        Ok(LoadedAccessories { inventory: loaded.value, report })
+    }
+
+    /// # Errors
     /// invalid entry
     pub fn remove(&mut self, entry: f64) -> Result<(), JsError> {
         let id = entry_id(entry).ok_or_else(invalid_entry)?;
@@ -340,42 +361,80 @@ impl LoadedDeck {
     }
 }
 
-#[derive(Serialize)]
-struct Report {
-    repaired: Vec<RepairedRow>,
-    rejected: Vec<RejectedRow>,
+#[wasm_bindgen]
+pub struct LoadedAccessories {
+    inventory: accessory::Accessories,
+    report: String,
+}
+
+#[wasm_bindgen]
+impl LoadedAccessories {
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn report(&self) -> String {
+        self.report.clone()
+    }
+
+    #[must_use]
+    pub fn into_inventory(self) -> AccessoryInventory {
+        AccessoryInventory(self.inventory)
+    }
 }
 
 #[derive(Serialize)]
-struct RepairedRow {
+struct Report<K> {
+    repaired: Vec<RepairedRow<K>>,
+    rejected: Vec<RejectedRow<K>>,
+}
+
+#[derive(Serialize)]
+struct RepairedRow<K> {
     row: usize,
     id: usize,
-    card_id: u16,
+    #[serde(flatten)]
+    key: K,
     repairs: Vec<String>,
 }
 
 #[derive(Serialize)]
-struct RejectedRow {
+struct RejectedRow<K> {
     row: usize,
-    card_id: u16,
+    #[serde(flatten)]
+    key: K,
     problems: Vec<String>,
 }
 
-impl Report {
-    fn of(loaded: &Loaded<card::Deck>) -> Self {
+#[derive(Serialize)]
+struct CardKey {
+    card_id: u16,
+}
+
+#[derive(Serialize)]
+struct AccKey {
+    acc_id: u16,
+}
+
+impl<K> Report<K> {
+    fn of<M>(
+        loaded: &Loaded<M>,
+        key: impl Fn(M::Entry) -> K,
+        words: impl Fn(Repairs) -> Vec<String>,
+    ) -> Self
+    where
+        M: Manager,
+        <M::Entry as Entry>::Problem: Display,
+    {
         let repaired = loaded.repaired.iter().filter_map(|r| {
-            let entry = loaded.value.get(r.id)?;
-            let repairs = Repair::ALL.into_iter().filter(|&f| r.repairs.contains(f));
             Some(RepairedRow {
                 row: r.row,
                 id: r.id.index(),
-                card_id: entry.card_id().0,
-                repairs: repairs.map(|f| f.to_string()).collect(),
+                key: key(loaded.value.get(r.id)?),
+                repairs: words(r.repairs),
             })
         });
         let rejected = loaded.rejected.iter().map(|r| RejectedRow {
             row: r.row,
-            card_id: r.entry.card_id().0,
+            key: key(r.entry),
             problems: r.problems.iter().map(ToString::to_string).collect(),
         });
         Self { repaired: repaired.collect(), rejected: rejected.collect() }

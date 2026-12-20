@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue'
 import AccessoryDialog from './AccessoryDialog.vue'
 import AccessoryEntries from './AccessoryEntries.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
+import LoadReport from './LoadReport.vue'
 import { accessoryIcon } from '../core/assets'
 import { byName } from '../core/names'
 import {
     loadAccessories,
     loadAccessoryDb,
     readAccessoryEntries,
+    readAccessoryFile,
     type AccessoryEntryRow,
+    type AccessoryLoadReport,
     type AccessoryRow,
 } from '../database/accessories'
 import { AccessoryInventory, skill_level_range, type Accessories } from '../wasm/bindings.js'
@@ -86,12 +90,70 @@ function remove() {
         change((inv) => inv.remove(entry))
     }
 }
+
+const words = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const count = (n: number) => (n === 1 ? '1 accessory' : `${n} accessories`)
+const fileInput = useTemplateRef('file')
+const loadNotice = ref<{ file: string; loaded?: number; report?: AccessoryLoadReport; error?: string }>()
+const confirming = shallowRef<{ message: string; answer: (yes: boolean) => void }>()
+
+function ask(message: string): Promise<boolean> {
+    return new Promise((resolve) => {
+        confirming.value = {
+            message,
+            answer: (yes) => {
+                confirming.value = undefined
+                resolve(yes)
+            },
+        }
+    })
+}
+
+async function importFile() {
+    const input = fileInput.value
+    const file = input?.files?.[0]
+    if (!input || !file || !db.value) {
+        return
+    }
+    input.value = ''
+    let parsed
+    try {
+        parsed = await readAccessoryFile(db.value, file)
+    } catch (e) {
+        loadNotice.value = { file: file.name, error: words(e) }
+        return
+    }
+    const { inventory: next, report } = parsed
+    const n = next.len()
+    const message = `Replace the ${count(entries.value.length)} here with the ${count(n)} in ${file.name}?`
+    if (entries.value.length > 0 && !(await ask(message))) {
+        next.free()
+        return
+    }
+    inventory.value?.free()
+    inventory.value = next
+    dialog.value = undefined
+    entries.value = readAccessoryEntries(next)
+    loadNotice.value = { file: file.name, loaded: n, report }
+}
 </script>
 
 <template>
     <p v-if="loadError">{{ loadError }}</p>
     <p v-else-if="!inventory">Loading accessories…</p>
     <template v-else>
+        <LoadReport
+            v-if="loadNotice"
+            v-bind="loadNotice"
+            :names="byId"
+            :key-of="(r: { acc_id: number }) => r.acc_id"
+            :units="['accessory', 'accessories']"
+            @dismiss="loadNotice = undefined"
+        />
+        <div class="actions">
+            <button type="button" @click="fileInput?.click()">Import</button>
+            <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
+        </div>
         <AccessoryEntries v-if="entries.length > 0" :entries="entries" :accessories="byId" @pick="openEdit" />
         <p v-else>Search below to add accessories.</p>
         <label>Search <input v-model="query" type="search" /></label>
@@ -130,6 +192,13 @@ function remove() {
             @remove="remove"
             @cancel="dialog = undefined"
         />
+        <ConfirmDialog
+            v-if="confirming"
+            :message="confirming.message"
+            action="Replace"
+            @confirm="confirming.answer(true)"
+            @cancel="confirming.answer(false)"
+        />
     </template>
 </template>
 
@@ -141,6 +210,9 @@ img {
 }
 td {
     padding-right: 1em;
+}
+.actions {
+    margin-bottom: 0.5em;
 }
 .results {
     overflow-x: auto;

@@ -292,7 +292,13 @@ function download(fileName: string, text: string) {
     <main>
         <p v-if="dbError">{{ dbError }}</p>
         <p v-if="saveError" role="alert">Save failed: {{ saveError }} Export to keep this deck.</p>
-        <LoadReport v-if="loadNotice" v-bind="loadNotice" :cards="byId" @dismiss="dismissNotice">
+        <LoadReport
+            v-if="loadNotice"
+            v-bind="loadNotice"
+            :names="byId"
+            :key-of="(r: { card_id: number }) => r.card_id"
+            @dismiss="dismissNotice"
+        >
             <button v-if="unreadable" type="button" @click="download('saved-deck.json', unreadable)">
                 Download
             </button>

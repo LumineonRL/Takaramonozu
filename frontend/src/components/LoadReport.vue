@@ -1,14 +1,15 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="K">
 import { computed } from 'vue'
-import type { CardRow } from '../database/cards'
-import type { LoadReport } from '../database/db'
+import type { Report } from '../database/db'
 
 const props = defineProps<{
     file: string
     loaded?: number
-    report?: LoadReport
+    report?: Report<K>
     error?: string
-    cards: ReadonlyMap<number, CardRow>
+    names: ReadonlyMap<number, { name: string }>
+    keyOf: (row: K) => number
+    units?: readonly [string, string]
 }>()
 const emit = defineEmits<{ dismiss: [] }>()
 
@@ -17,15 +18,18 @@ const MAX_ERROR = 300
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const clip = (text: string) => (text.length > MAX_ERROR ? `${text.slice(0, MAX_ERROR)}…` : text)
-const name = (id: number) => props.cards.get(id)?.name ?? `#${id}`
+const name = (row: K) => {
+    const id = props.keyOf(row)
+    return props.names.get(id)?.name ?? `#${id}`
+}
 
 const lines = computed(() => {
     const report = props.report
     if (!report) {
         return []
     }
-    const left = report.rejected.map((r) => ({ row: r.row, text: `Left out ${name(r.card_id)}: ${r.problems.join(', ')}` }))
-    const changed = report.repaired.map((r) => ({ row: r.row, text: `Changed ${name(r.card_id)}: ${r.repairs.join(', ')}` }))
+    const left = report.rejected.map((r) => ({ row: r.row, text: `Left out ${name(r)}: ${r.problems.join(', ')}` }))
+    const changed = report.repaired.map((r) => ({ row: r.row, text: `Changed ${name(r)}: ${r.repairs.join(', ')}` }))
     return [...left, ...changed].sort((a, b) => a.row - b.row)
 })
 </script>
@@ -35,7 +39,7 @@ const lines = computed(() => {
         <p v-if="error">{{ file }} not loaded: {{ clip(error) }}</p>
         <template v-else-if="report">
             <p>
-                Loaded {{ count(loaded ?? 0, 'card', 'cards') }} from {{ file }}.
+                Loaded {{ count(loaded ?? 0, ...(units ?? ['card', 'cards'])) }} from {{ file }}.
                 <template v-if="report.repaired.length">
                     {{ count(report.repaired.length, 'entry', 'entries') }} changed.
                 </template>

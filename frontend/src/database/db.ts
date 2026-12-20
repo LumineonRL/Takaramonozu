@@ -45,10 +45,13 @@ export function readEntries(deck: Deck): DeckRow[] {
     return entries.map((entry, i) => ({ ...entry, id: ids[i]! }))
 }
 
-export interface LoadReport {
-    repaired: { row: number; id: number; card_id: number; repairs: string[] }[]
-    rejected: { row: number; card_id: number; problems: string[] }[]
+/** `K` is the row's external key. So the card or acc id and eventually SIS id. */
+export interface Report<K> {
+    repaired: (K & { row: number; id: number; repairs: string[] })[]
+    rejected: (K & { row: number; problems: string[] })[]
 }
+
+export type LoadReport = Report<{ card_id: number }>
 
 export function parseDeck(db: Cards, json: string): { deck: Deck; report: LoadReport } {
     const loaded = Deck.parse(db, json)

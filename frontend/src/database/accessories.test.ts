@@ -1,9 +1,9 @@
-import { deepStrictEqual, equal, throws } from 'node:assert'
+import { deepStrictEqual, equal, rejects, throws } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import type { AccessoryIndex } from './accessories'
-import { Accessories, AccessoryInventory, initSync, skill_level_range } from '../wasm/bindings.js'
+import { parseAccessories, readAccessoryFile, readAccessoryEntries, type AccessoryIndex } from './accessories.ts'
+import { Accessories, AccessoryInventory, initSync, max_deck_bytes, skill_level_range } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, ROOT))
@@ -103,4 +103,65 @@ test('accessory to_json', () => {
     equal(back.to_json(), text)
     inv.free()
     back.free()
+})
+
+const rows = (inv: AccessoryInventory) => readAccessoryEntries(inv).map(({ acc_id, skill_level }) => ({ acc_id, skill_level }))
+
+test('accessory file loads', () => {
+    const file: AccessoryFile = { name: 'mine', entries: [{ acc_id: first!, skill_level: 2 }, { acc_id: second!, skill_level: 8 }] }
+    const { inventory, report } = parseAccessories(accessories, JSON.stringify(file))
+    equal(inventory.name(), 'mine')
+    deepStrictEqual(rows(inventory), file.entries)
+    deepStrictEqual(report, { repaired: [], rejected: [] })
+    inventory.free()
+})
+
+test('accessory file reports bad rows and keeps good ones', () => {
+    const entries = [
+        { acc_id: first!, skill_level: 2 },
+        { acc_id: 0, skill_level: 1 },
+        { acc_id: second!, skill_level: 9 },
+        { acc_id: second!, skill_level: 4 },
+    ]
+    const { inventory, report } = parseAccessories(accessories, JSON.stringify({ name: 'bad', entries }))
+    deepStrictEqual(rows(inventory), [entries[0], entries[3]])
+    deepStrictEqual(report, {
+        repaired: [],
+        rejected: [
+            { row: 1, acc_id: 0, problems: ['invalid acc_id'] },
+            { row: 2, acc_id: second, problems: ['skill level not in 1..=8'] },
+        ],
+    })
+    inventory.free()
+})
+
+test('refuse non-accessory file', () => {
+    for (const text of ['', 'not json', '[]', '{"entries": []}', '{"name": "x", "entries": [{"acc_id": 70000}]}', '{"name": "x", "entries": [{"skill_level": 1}]}']) {
+        throws(() => parseAccessories(accessories, text), Error, text)
+    }
+})
+
+test('refuse oversized accessory file', async () => {
+    const max = max_deck_bytes()
+    const doc = JSON.stringify({ name: 'big', entries: [] })
+    const fits = doc + ' '.repeat(max - doc.length)
+    const { inventory } = await readAccessoryFile(accessories, new Blob([fits]))
+    equal(inventory.len(), 0)
+    inventory.free()
+    throws(() => parseAccessories(accessories, fits + ' '), /Accessory file too big/)
+    await rejects(readAccessoryFile(accessories, new Blob([fits + ' '])), /larger than any accessory file \(over 1024 KB\)/)
+})
+
+test('accessory export and import', () => {
+    const inv = new AccessoryInventory('trip')
+    for (const [id, level] of [[first!, 3], [second!, 8], [first!, 1]] as const) {
+        inv.add(accessories, id, level)
+    }
+    inv.remove(1)
+    const text = inv.to_json()
+    const { inventory, report } = parseAccessories(accessories, text)
+    equal(inventory.to_json(), text)
+    deepStrictEqual(report, { repaired: [], rejected: [] })
+    inv.free()
+    inventory.free()
 })
