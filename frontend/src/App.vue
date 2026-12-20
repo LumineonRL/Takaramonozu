@@ -7,10 +7,10 @@ import DeckEntries from './components/DeckEntries.vue'
 import EntryDialog from './components/EntryDialog.vue'
 import LoadReport from './components/LoadReport.vue'
 import MemoryGallery from './components/MemoryGallery.vue'
+import { download, exportInventory } from './core/download'
 import { pageOf, PAGES } from './core/pages'
 import { loadCards, type CardIndex, type CardRow } from './database/cards'
 import {
-    deckFileName,
     loadCardDb,
     parseDeck,
     readDeckFile,
@@ -262,22 +262,6 @@ async function importFile() {
         loadNotice.value = { file: file.name, loaded: n, report }
     }
 }
-
-function exportDeck() {
-    if (deck.value) {
-        download(deckFileName(deck.value.name()), deck.value.to_json())
-    }
-}
-
-function download(fileName: string, text: string) {
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = fileName
-    link.click()
-    // Apparently some browsers need this I don't know I just follow the tutorials.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
-}
 </script>
 
 <template>
@@ -308,7 +292,7 @@ function download(fileName: string, text: string) {
                 <div class="actions">
                     <button type="button" @click="fileInput?.click()">Import</button>
                     <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
-                    <button type="button" @click="exportDeck">Export</button>
+                    <button type="button" @click="exportInventory(deck, 'deck')">Export</button>
                     <button type="button" :disabled="entries.length === 0" @click="clearDeck">Clear deck</button>
                 </div>
                 <MemoryGallery :values="gallery" :max="max_gallery()" :error="galleryError" @set="setGallery" />

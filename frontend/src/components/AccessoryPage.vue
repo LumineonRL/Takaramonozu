@@ -5,6 +5,7 @@ import AccessoryEntries from './AccessoryEntries.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import LoadReport from './LoadReport.vue'
 import { accessoryIcon } from '../core/assets'
+import { exportInventory } from '../core/download'
 import { byName } from '../core/names'
 import {
     loadAccessories,
@@ -153,6 +154,7 @@ async function importFile() {
         <div class="actions">
             <button type="button" @click="fileInput?.click()">Import</button>
             <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
+            <button type="button" @click="exportInventory(inventory, 'accessories')">Export</button>
         </div>
         <AccessoryEntries v-if="entries.length > 0" :entries="entries" :accessories="byId" @pick="openEdit" />
         <p v-else>Search below to add accessories.</p>
@@ -212,6 +214,8 @@ td {
     padding-right: 1em;
 }
 .actions {
+    display: flex;
+    gap: 0.5em;
     margin-bottom: 0.5em;
 }
 .results {

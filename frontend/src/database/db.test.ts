@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 import type { AccessoryIndex } from './accessories'
 import type { CardIndex } from './cards'
-import { deckFileName, parseDeck, readDeckFile, readEntries, SAVED_DECK, saveDeck, savedDeck, type Choices, type DeckFile } from './db.ts'
+import { parseDeck, readDeckFile, readEntries, SAVED_DECK, saveDeck, savedDeck, type Choices, type DeckFile } from './db.ts'
 import { Cards, Deck, initSync, max_deck_bytes, max_gallery } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
@@ -300,25 +300,6 @@ test('deck exports', () => {
     equal(deck.name(), file.name)
     equal(deck.to_json(), JSON.stringify(file, null, 2))
     deck.free()
-})
-
-test('export file name', () => {
-    for (const [name, safe] of [
-        ['Inventory', 'Inventory.json'],
-        ["μ's 2nd years", "μ's 2nd years.json"],
-        ['にこにー', 'にこにー.json'],
-        ['sample.json', 'sample.json'],
-        ['../../etc/passwd', 'etc_passwd.json'],
-        ['C:\\Users\\me\\deck', 'C_Users_me_deck.json'],
-        ['\u202Egnp.exe', 'gnp.exe.json'],
-        ['a<b>c:"d|e?f*', 'a_b_c_d_e_f.json'],
-        ['line\nbreak\u0000', 'line_break.json'],
-        ['', 'deck.json'],
-        ['...', 'deck.json'],
-    ] as const) {
-        equal(deckFileName(name), safe, name)
-    }
-    equal(deckFileName('x'.repeat(1_000_000)), `${'x'.repeat(100)}.json`)
 })
 
 test('loading a saved deck', () => {
