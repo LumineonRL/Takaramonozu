@@ -46,9 +46,11 @@ strip = "debuginfo"
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 restriction = { level = "warn", priority = -1 }
-blanket_clippy_restriction_lints = "allow"
+blanket_clippy_restriction_lints = "allow" # I enjoy pain and suffering
 
-# Dumb unidiomatic lints
+# These are mostly restrictions lints that I do not consider useful,
+# at least certainly not for my usecase. That and a few lints that contradict
+# other restriction lints because restriction lints be like that.
 implicit_return = "allow"
 question_mark_used = "allow"
 pattern_type_mismatch = "allow"
@@ -73,8 +75,6 @@ doc_paragraphs_missing_punctuation = "allow"
 missing_inline_in_public_items = "allow"
 as_conversions = "allow"
 cognitive_complexity = "allow" # I went to fix an instance of this that I `expect`ed, but apparently even the clippy docs recommend against having this on LMAO.
-
-# Wrong for this workspace specifically.
 exhaustive_structs = "allow" # `preprocess` constructs these.
 exhaustive_enums = "allow"   # exhaustive `match` on `Attribute`/`Rarity` is their
                              # entire point
