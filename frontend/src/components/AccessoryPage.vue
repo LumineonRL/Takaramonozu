@@ -103,8 +103,9 @@ function remove() {
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const count = (n: number) => (n === 1 ? '1 accessory' : `${n} accessories`)
 const fileInput = useTemplateRef('file')
+const readingFile = ref(false)
 const loadNotice = ref<{ file: string; loaded?: number; report?: AccessoryLoadReport; error?: string; unreadable?: string }>()
-const confirming = shallowRef<{ message: string; answer: (yes: boolean) => void }>()
+const confirming = shallowRef<{ message: string; action: string; answer: (yes: boolean) => void }>()
 const saveError = ref<string>()
 const SAVED_LABEL = 'Saved accessories'
 
@@ -163,16 +164,34 @@ function onStorage(e: StorageEvent) {
 }
 window.addEventListener('storage', onStorage)
 
-function ask(message: string): Promise<boolean> {
+function ask(message: string, action: string): Promise<boolean> {
     return new Promise((resolve) => {
         confirming.value = {
             message,
+            action,
             answer: (yes) => {
                 confirming.value = undefined
                 resolve(yes)
             },
         }
     })
+}
+
+async function replaceAccessories(next: AccessoryInventory, message: string, action: string): Promise<boolean> {
+    if (entries.value.length > 0 && !(await ask(message, action))) {
+        next.free()
+        return false
+    }
+    show(next)
+    loadNotice.value = undefined
+    autosave(next)
+    return true
+}
+
+function clearAccessories() {
+    const n = entries.value.length
+    const message = `Remove ${n === 1 ? '1 accessory' : `all ${n} accessories`} from this inventory?`
+    void replaceAccessories(new AccessoryInventory('Accessories'), message, 'Clear')
 }
 
 async function importFile() {
@@ -183,22 +202,21 @@ async function importFile() {
     }
     input.value = ''
     let parsed
+    readingFile.value = true
     try {
         parsed = await readAccessoryFile(db.value, file)
     } catch (e) {
         loadNotice.value = { file: file.name, error: words(e) }
         return
+    } finally {
+        readingFile.value = false
     }
     const { inventory: next, report } = parsed
     const n = next.len()
     const message = `Replace the ${count(entries.value.length)} here with the ${count(n)} in ${file.name}?`
-    if (entries.value.length > 0 && !(await ask(message))) {
-        next.free()
-        return
+    if (await replaceAccessories(next, message, 'Replace')) {
+        loadNotice.value = { file: file.name, loaded: n, report }
     }
-    show(next)
-    autosave(next)
-    loadNotice.value = { file: file.name, loaded: n, report }
 }
 </script>
 
@@ -223,9 +241,10 @@ async function importFile() {
     <p v-else-if="!inventory" v-show="active">Loading accessories…</p>
     <div v-else v-show="active">
         <div class="actions">
-            <button type="button" @click="fileInput?.click()">Import</button>
+            <button type="button" :disabled="readingFile" @click="fileInput?.click()">Import</button>
             <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
             <button type="button" @click="exportInventory(inventory, 'accessories')">Export</button>
+            <button type="button" :disabled="readingFile || entries.length === 0" @click="clearAccessories">Clear accessories</button>
         </div>
         <AccessoryEntries v-if="entries.length > 0" :entries="entries" :accessories="byId" @pick="openEdit" />
         <p v-else>Search below to add accessories.</p>
@@ -268,7 +287,7 @@ async function importFile() {
         <ConfirmDialog
             v-if="confirming"
             :message="confirming.message"
-            action="Replace"
+            :action="confirming.action"
             @confirm="confirming.answer(true)"
             @cancel="confirming.answer(false)"
         />
