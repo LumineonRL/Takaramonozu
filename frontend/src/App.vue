@@ -7,6 +7,7 @@ import DeckEntries from './components/DeckEntries.vue'
 import EntryDialog from './components/EntryDialog.vue'
 import LoadReport from './components/LoadReport.vue'
 import MemoryGallery from './components/MemoryGallery.vue'
+import SisPage from './components/SisPage.vue'
 import { download, exportInventory } from './core/download'
 import { pageOf, PAGES } from './core/pages'
 import { loadCards, type CardIndex, type CardRow } from './database/cards'
@@ -288,6 +289,7 @@ async function importFile() {
             </button>
         </LoadReport>
         <AccessoryPage :active="page === 'accessory'" />
+        <SisPage v-show="page === 'sis'" />
         <div v-show="page === 'deck'">
             <section v-if="deck">
                 <div class="actions">

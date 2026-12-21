@@ -154,7 +154,7 @@ closed_set!(effect, effect_name -> SkillEffect {
     "Spark" => SkillEffect::Spark,
 });
 
-closed_set!(sis_effect -> SisEffect {
+closed_set!(sis_effect, sis_effect_name -> SisEffect {
     "self flat boost" => SisEffect::SelfFlat,
     "self percent boost" => SisEffect::SelfPercent,
     "all percent boost" => SisEffect::AllPercent,

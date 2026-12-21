@@ -47,6 +47,10 @@ fn main() -> Result<(), Failed> {
     archive::write(&sis_path, &sis)?;
     report(&sis_path, "SIS", sis.len())?;
 
+    let sis_index_path = out.join("sis-index.json");
+    std::fs::write(&sis_index_path, serde_json::to_vec(&preprocess::index::sis(&sis))?)?;
+    report(&sis_index_path, "SIS indexed", sis.len())?;
+
     let songs = preprocess::songs(&data, &cards.roster)?;
     let song_path = out.join("songs.rkyv");
     archive::write(&song_path, &songs)?;

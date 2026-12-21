@@ -12,6 +12,7 @@ use simulator::accessory::AccessoryDb;
 use simulator::archive::Kind;
 use simulator::card::CardDb;
 use simulator::scalar::Roster;
+use simulator::sis::SisDb;
 use simulator::skill::SkillRows;
 
 use crate::load::convert;
@@ -92,6 +93,38 @@ pub fn accessories<'a>(db: &'a AccessoryDb, roster: &'a Roster) -> AccessoryInde
     AccessoryIndex { version: AccessoryDb::VERSION, accessories }
 }
 
+#[derive(Serialize)]
+pub struct SisIndex<'a> {
+    pub version: u32,
+    pub sis: Vec<SisRow<'a>>,
+}
+
+#[derive(Serialize)]
+pub struct SisRow<'a> {
+    pub sis_id: u16,
+    pub name: &'a str,
+    pub attribute: &'static str,
+    pub effect: &'static str,
+    pub slots: u8,
+}
+
+#[must_use]
+pub fn sis(db: &SisDb) -> SisIndex<'_> {
+    let sis = db
+        .sis
+        .iter()
+        .zip(&db.meta)
+        .map(|(skill, meta)| SisRow {
+            sis_id: meta.sis_id.0,
+            name: &meta.name,
+            attribute: convert::attribute_name(skill.attribute),
+            effect: convert::sis_effect_name(skill.effect),
+            slots: skill.slots,
+        })
+        .collect();
+    SisIndex { version: SisDb::VERSION, sis }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -145,6 +178,26 @@ mod tests {
             let card_id = a["card_id"].as_str().and_then(|s| s.parse().ok());
             assert_eq!(row.card_id, card_id);
             assert_eq!(row.character, a["character"].as_str().filter(|s| !s.is_empty()));
+        }
+    }
+
+    #[test]
+    fn check_sis_rows() {
+        let cards = crate::cards(data()).unwrap_or_else(|e| panic!("corpus is valid: {e}"));
+        let db =
+            crate::sis(data(), &cards.roster).unwrap_or_else(|e| panic!("corpus is valid: {e}"));
+        let index = sis(&db);
+        assert_eq!(index.version, SisDb::VERSION);
+        let mut raw = raw::parse_sis(&std::fs::read(data().join("sis.json")).expect("data file"))
+            .expect("schema");
+        raw.sort_unstable_by_key(|s| s.id);
+        assert_eq!(index.sis.len(), raw.len());
+        for (row, s) in index.sis.iter().zip(&raw) {
+            assert_eq!(row.sis_id, s.id);
+            assert_eq!(row.name, s.name);
+            assert_eq!(row.attribute, s.attribute);
+            assert_eq!(row.effect, s.effect);
+            assert_eq!(row.slots, s.slots);
         }
     }
 
