@@ -2,7 +2,7 @@ import { deepStrictEqual, equal, throws } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import type { SisIndex } from './sis.ts'
+import { readSisEntries, type SisIndex } from './sis.ts'
 import { initSync, Sis, SisInventory } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
@@ -56,5 +56,38 @@ test('sis to_json has bare ids', () => {
     deepStrictEqual(file.entries.map((id) => inv.add(sis, id)), [0, 1, 2])
     equal(inv.name(), file.name)
     equal(inv.to_json(), JSON.stringify(file, null, 2))
+    inv.free()
+})
+
+test('sis grouping', () => {
+    const inv = new SisInventory('rows')
+    deepStrictEqual(readSisEntries(inv), [])
+    for (const id of [second!, first!, second!]) {
+        inv.add(sis, id)
+    }
+    deepStrictEqual(readSisEntries(inv), [
+        { sis_id: first, entries: [1] },
+        { sis_id: second, entries: [0, 2] },
+    ])
+    inv.remove(0)
+    deepStrictEqual(readSisEntries(inv), [
+        { sis_id: first, entries: [1] },
+        { sis_id: second, entries: [2] },
+    ])
+    inv.add(sis, first!)
+    deepStrictEqual(readSisEntries(inv), [
+        { sis_id: first, entries: [0, 1] },
+        { sis_id: second, entries: [2] },
+    ])
+    inv.free()
+})
+
+test('full sis inventory says sorry friend I am full', () => {
+    const inv = new SisInventory('full')
+    for (let i = 0; i < 300; i++) {
+        inv.add(sis, first!)
+    }
+    throws(() => inv.add(sis, first!), /SIS inventory is full/)
+    equal(inv.len(), 300)
     inv.free()
 })
