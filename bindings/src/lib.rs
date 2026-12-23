@@ -5,6 +5,7 @@ use core::fmt::Display;
 use deck::accessory::{self, Problem as AccessoryProblem};
 use deck::card::{self, Choices, Gallery, MAX_GALLERY, Problem, Repair};
 use deck::manager::{Entry, EntryId, Loaded, MAX_NAME_CHARS, Manager, Name, Repairs};
+use deck::sis::{self, Problem as SisProblem};
 use deck::skill_level;
 use rkyv::rancor;
 use rkyv::util::AlignedVec;
@@ -13,6 +14,7 @@ use simulator::accessory::{AccessoryDb, AccessoryId};
 use simulator::archive::Mapped;
 use simulator::card::{CardDb, CardId};
 use simulator::scalar::Attribute;
+use simulator::sis::{SisDb, SisId};
 use wasm_bindgen::prelude::*;
 
 /// For security purposes.
@@ -305,6 +307,89 @@ impl AccessoryInventory {
             Report::of(&loaded, |entry| AccKey { acc_id: entry.acc_id().0 }, |_| Vec::new());
         let report = serde_json::to_string(&report)?;
         Ok(LoadedAccessories { inventory: loaded.value, report })
+    }
+
+    /// # Errors
+    /// invalid entry
+    pub fn remove(&mut self, entry: f64) -> Result<(), JsError> {
+        let id = entry_id(entry).ok_or_else(invalid_entry)?;
+        self.0.remove(id).map(drop).ok_or_else(invalid_entry)
+    }
+
+    #[must_use]
+    pub fn name(&self) -> String {
+        self.0.name.as_str().to_owned()
+    }
+
+    #[must_use]
+    pub fn ids(&self) -> Vec<usize> {
+        self.0.entries().map(|(id, _)| id.index()).collect()
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// # Errors
+    /// As `Deck::to_json`.
+    pub fn to_json(&self) -> Result<String, JsError> {
+        Ok(String::from_utf8(self.0.to_json()?)?)
+    }
+}
+
+/// `sis.rkyv`
+#[wasm_bindgen]
+pub struct Sis(SisDb);
+
+#[wasm_bindgen]
+impl Sis {
+    /// # Errors
+    /// Invalid SIS archive
+    #[wasm_bindgen(constructor)]
+    pub fn new(bytes: &[u8]) -> Result<Self, JsError> {
+        // SAFETY: see `Cards::new`.
+        let mapped = unsafe { Mapped::<SisDb, AlignedVec>::from_bytes(bytes) }?;
+        let db = rkyv::deserialize::<SisDb, rancor::Error>(mapped.root())?;
+        Ok(Self(db))
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+#[wasm_bindgen]
+pub struct SisInventory(sis::SisInventory);
+
+#[wasm_bindgen]
+impl SisInventory {
+    /// # Errors
+    /// Over [`MAX_NAME_CHARS`] characters.
+    #[wasm_bindgen(constructor)]
+    pub fn new(name: String) -> Result<Self, JsError> {
+        let name = Name::new(name)
+            .ok_or_else(|| JsError::new(&format!("name over {MAX_NAME_CHARS} characters")))?;
+        Ok(Self(sis::SisInventory::new(name)))
+    }
+
+    /// # Errors
+    /// unknown SIS, full inventory
+    pub fn add(&mut self, sis: &Sis, sis_id: f64) -> Result<usize, JsError> {
+        let sis_id =
+            whole_u16(sis_id).ok_or_else(|| JsError::new(&SisProblem::UnknownSis.to_string()))?;
+        entry(self.0.add(&sis.0, SisId(sis_id)))
     }
 
     /// # Errors

@@ -2,6 +2,8 @@
 //! accessory.rs, but even simpler, since there's no skill levels for SIS.
 //! Just add the ids of the SIS that you have and BAM nothing else needed.
 
+use core::fmt;
+
 use serde::{Deserialize, Serialize};
 
 use simulator::sis::{Sis, SisDb, SisId, SisIdx};
@@ -14,6 +16,15 @@ pub const MAX_SIS: usize = 300;
 pub enum Problem {
     UnknownSis,
     Full,
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::UnknownSis => "invalid sis_id",
+            Self::Full => "SIS inventory is full",
+        })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]

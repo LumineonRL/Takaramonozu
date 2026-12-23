@@ -1,0 +1,60 @@
+import { deepStrictEqual, equal, throws } from 'node:assert'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+
+import type { SisIndex } from './sis.ts'
+import { initSync, Sis, SisInventory } from '../wasm/bindings.js'
+
+const ROOT = new URL('../../../', import.meta.url)
+const read = (path: string) => readFileSync(new URL(path, ROOT))
+
+initSync({ module: read('frontend/src/wasm/bindings_bg.wasm') })
+
+const index = JSON.parse(read('archive/sis-index.json').toString()) as SisIndex
+const sis = new Sis(read('archive/sis.rkyv'))
+const [first, second] = index.sis.map((s) => s.sis_id)
+
+test('all sis in sis.rkyv', () => {
+    equal(sis.len(), index.sis.length)
+})
+
+test('refuse wrong sis file', () => {
+    throws(() => new Sis(read('archive/accessories.rkyv')), /bad rkyv/)
+    const bytes = read('archive/sis.rkyv')
+    bytes[0] ^= 0xff
+    throws(() => new Sis(bytes), /bad rkyv/)
+})
+
+test('sis add validates with manager', () => {
+    const inv = new SisInventory('add')
+    equal(inv.add(sis, first!), 0)
+    for (const id of [0, 65536 + first!, first! - 65536, first! + 0.5, NaN]) {
+        throws(() => inv.add(sis, id), /invalid sis_id/, String(id))
+    }
+    equal(inv.len(), 1)
+    inv.free()
+})
+
+test('sis remove', () => {
+    const inv = new SisInventory('remove')
+    for (const id of [first!, second!, first!]) {
+        inv.add(sis, id)
+    }
+    inv.remove(0)
+    inv.remove(1)
+    deepStrictEqual(Array.from(inv.ids()), [2])
+    throws(() => inv.remove(1), /no such entry/)
+    throws(() => inv.remove(-1), /no such entry/)
+    equal(inv.add(sis, second!), 0)
+    equal(inv.len(), 2)
+    inv.free()
+})
+
+test('sis to_json has bare ids', () => {
+    const file = { name: 'Mocki', entries: [first!, second!, second!] }
+    const inv = new SisInventory(file.name)
+    deepStrictEqual(file.entries.map((id) => inv.add(sis, id)), [0, 1, 2])
+    equal(inv.name(), file.name)
+    equal(inv.to_json(), JSON.stringify(file, null, 2))
+    inv.free()
+})
