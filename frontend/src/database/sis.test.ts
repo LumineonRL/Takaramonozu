@@ -1,9 +1,9 @@
-import { deepStrictEqual, equal, throws } from 'node:assert'
+import { deepStrictEqual, equal, rejects, throws } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import { readSisEntries, type SisIndex } from './sis.ts'
-import { initSync, Sis, SisInventory } from '../wasm/bindings.js'
+import { parseSis, readSisEntries, readSisFile, SAVED_SIS, saveSis, savedSis, type SisIndex } from './sis.ts'
+import { initSync, max_deck_bytes, Sis, SisInventory } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, ROOT))
@@ -89,5 +89,41 @@ test('full sis inventory says sorry friend I am full', () => {
     }
     throws(() => inv.add(sis, first!), /SIS inventory is full/)
     equal(inv.len(), 300)
+    inv.free()
+})
+
+test('SIS import', async () => {
+    const file = { name: 'mine', entries: [first, 0, second, first] }
+    const { inventory, report } = await readSisFile(sis, new Blob([JSON.stringify(file)]))
+    deepStrictEqual(JSON.parse(inventory.to_json()), { name: 'mine', entries: [first, second, first] })
+    deepStrictEqual(report, {
+        repaired: [],
+        rejected: [{ row: 1, sis_id: 0, problems: ['invalid sis_id'] }],
+    })
+    inventory.free()
+})
+
+test('refuse the bad', async () => {
+    throws(() => parseSis(sis, '{"name":"bad","entries":[{"sis_id":1}]}'), Error)
+    const big = ' '.repeat(max_deck_bytes() + 1)
+    throws(() => parseSis(sis, big), /SIS file too big/)
+    await rejects(readSisFile(sis, new Blob([big])), /larger than any SIS file/)
+})
+
+test('SIS round trip', () => {
+    const stored = new Map<string, string>()
+    const storage = {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => void stored.set(key, value),
+    }
+    equal(savedSis(storage), null)
+    const inv = new SisInventory('mine')
+    inv.add(sis, first!)
+    saveSis(inv, storage)
+    equal(stored.get(SAVED_SIS), inv.to_json())
+    const { inventory, report } = parseSis(sis, savedSis(storage)!)
+    equal(inventory.to_json(), inv.to_json())
+    deepStrictEqual(report, { repaired: [], rejected: [] })
+    inventory.free()
     inv.free()
 })

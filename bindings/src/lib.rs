@@ -393,6 +393,19 @@ impl SisInventory {
     }
 
     /// # Errors
+    /// Over [`MAX_DECK_BYTES`], invalid SIS file, invalid json.
+    pub fn parse(sis: &Sis, json: &str) -> Result<LoadedSis, JsError> {
+        if json.len() > MAX_DECK_BYTES {
+            return Err(JsError::new("SIS file too big."));
+        }
+        let loaded = sis::SisInventory::parse(json.as_bytes(), &sis.0)?;
+        let report =
+            Report::of(&loaded, |entry| SisKey { sis_id: entry.sis_id().0 }, |_| Vec::new());
+        let report = serde_json::to_string(&report)?;
+        Ok(LoadedSis { inventory: loaded.value, report })
+    }
+
+    /// # Errors
     /// invalid entry
     pub fn remove(&mut self, entry: f64) -> Result<(), JsError> {
         let id = entry_id(entry).ok_or_else(invalid_entry)?;
@@ -466,6 +479,26 @@ impl LoadedAccessories {
     }
 }
 
+#[wasm_bindgen]
+pub struct LoadedSis {
+    inventory: sis::SisInventory,
+    report: String,
+}
+
+#[wasm_bindgen]
+impl LoadedSis {
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn report(&self) -> String {
+        self.report.clone()
+    }
+
+    #[must_use]
+    pub fn into_inventory(self) -> SisInventory {
+        SisInventory(self.inventory)
+    }
+}
+
 #[derive(Serialize)]
 struct Report<K> {
     repaired: Vec<RepairedRow<K>>,
@@ -497,6 +530,11 @@ struct CardKey {
 #[derive(Serialize)]
 struct AccKey {
     acc_id: u16,
+}
+
+#[derive(Serialize)]
+struct SisKey {
+    sis_id: u16,
 }
 
 impl<K> Report<K> {

@@ -159,7 +159,7 @@ function onStorage(e: StorageEvent) {
         confirming.value?.answer(false)
         show(next)
     } catch {
-        // Keeps current inventory if another tab tries to write bad dad.
+        // Keeps current inventory if another tab tries to write bad.
     }
 }
 window.addEventListener('storage', onStorage)

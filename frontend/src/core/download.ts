@@ -1,6 +1,6 @@
-import type { AccessoryInventory, Deck } from '../wasm/bindings.js'
+import type { AccessoryInventory, Deck, SisInventory } from '../wasm/bindings.js'
 
-type Fallback = 'deck' | 'accessories'
+type Fallback = 'deck' | 'accessories' | 'sis'
 
 const MAX_FILE_NAME = 100
 
@@ -14,7 +14,7 @@ export function inventoryFileName(name: string, fallback: Fallback): string {
     return `${kept || fallback}.json`
 }
 
-export function exportInventory(inventory: Deck | AccessoryInventory, fallback: Fallback) {
+export function exportInventory(inventory: Deck | AccessoryInventory | SisInventory, fallback: Fallback) {
     download(inventoryFileName(inventory.name(), fallback), inventory.to_json())
 }
 

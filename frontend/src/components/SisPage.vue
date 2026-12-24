@@ -1,7 +1,22 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue'
+import ConfirmDialog from './ConfirmDialog.vue'
+import LoadReport from './LoadReport.vue'
+import { download, exportInventory } from '../core/download'
 import { byName } from '../core/names'
-import { loadSis, loadSisDb, readSisEntries, type SisEntryRow, type SisRow } from '../database/sis'
+import {
+    loadSis,
+    loadSisDb,
+    parseSis,
+    readSisEntries,
+    readSisFile,
+    SAVED_SIS,
+    saveSis,
+    savedSis,
+    type SisEntryRow,
+    type SisLoadReport,
+    type SisRow,
+} from '../database/sis'
 import { SisInventory, type Sis } from '../wasm/bindings.js'
 
 const rows = shallowRef<SisRow[]>()
@@ -12,11 +27,14 @@ Promise.all([loadSis(), loadSisDb()]).then(
     ([index, d]) => {
         rows.value = index.sis
         db.value = d
-        inventory.value = new SisInventory('SIS')
+        restore(d)
     },
     (e: unknown) => (loadError.value = String(e)),
 )
+window.addEventListener('storage', onStorage)
 onUnmounted(() => {
+    window.removeEventListener('storage', onStorage)
+    pending.value?.inventory.free()
     inventory.value?.free()
     db.value?.free()
 })
@@ -29,16 +47,136 @@ const owned = computed(() => entries.value.map((row) => ({ ...row, name: byId.va
 const counts = computed(() => new Map(entries.value.map((row) => [row.sis_id, row.entries.length])))
 const changeError = ref<string>()
 
+let removedButton: { bounds: DOMRect; until: number } | undefined
+
+function remove(row: SisEntryRow, event: MouseEvent) {
+    if (event.detail > 0 && removedButton && event.timeStamp < removedButton.until) {
+        const { left, right, top, bottom } = removedButton.bounds
+        if (event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom) {
+            return
+        }
+    }
+    change((inv) => {
+        inv.remove(row.entries.at(-1)!)
+        if (row.entries.length === 1 && event.detail > 0 && event.currentTarget instanceof HTMLButtonElement) {
+            removedButton = { bounds: event.currentTarget.getBoundingClientRect(), until: event.timeStamp + 500 }
+        }
+    })
+}
+
 function change(apply: (inventory: SisInventory, db: Sis) => void) {
     if (!inventory.value || !db.value) {
         return
     }
     try {
+        removedButton = undefined
         apply(inventory.value, db.value)
         entries.value = readSisEntries(inventory.value)
         changeError.value = undefined
+        autosave(inventory.value)
     } catch (e) {
-        changeError.value = e instanceof Error ? e.message : String(e)
+        changeError.value = words(e)
+    }
+}
+
+const words = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const fileInput = useTemplateRef('file')
+const readingFile = ref(false)
+const saveError = ref<string>()
+let unsaved = false
+const loadNotice = ref<{ file: string; loaded?: number; report?: SisLoadReport; error?: string; unreadable?: string }>()
+const pending = shallowRef<{ file: string; inventory: SisInventory; report: SisLoadReport }>()
+
+function show(next: SisInventory) {
+    inventory.value?.free()
+    inventory.value = next
+    entries.value = readSisEntries(next)
+    changeError.value = undefined
+    removedButton = undefined
+}
+
+function autosave(current: SisInventory) {
+    try {
+        saveSis(current)
+        unsaved = false
+        saveError.value = undefined
+    } catch (e) {
+        unsaved = true
+        saveError.value = words(e)
+    }
+}
+
+function loadSaved(d: Sis, text: string) {
+    const { inventory: saved, report } = parseSis(d, text)
+    cancelImport()
+    show(saved)
+    loadNotice.value = report.rejected.length ? { file: 'Saved SIS', loaded: saved.len(), report } : undefined
+}
+
+function restore(d: Sis) {
+    let text: string | null = null
+    try {
+        text = savedSis()
+        if (text !== null) {
+            loadSaved(d, text)
+            return
+        }
+    } catch (e) {
+        if (text === null) {
+            saveError.value = words(e)
+        } else {
+            loadNotice.value = { file: 'Saved SIS', error: words(e), unreadable: text }
+        }
+    }
+    show(new SisInventory('SIS'))
+}
+
+function onStorage(e: StorageEvent) {
+    if (e.key !== SAVED_SIS || e.newValue === null || !db.value || unsaved) {
+        return
+    }
+    try {
+        if (e.newValue === savedSis()) {
+            loadSaved(db.value, e.newValue)
+        }
+    } catch {
+        // Keeps current inventory if another tab tries to write bad.
+    }
+}
+
+function cancelImport() {
+    pending.value?.inventory.free()
+    pending.value = undefined
+}
+
+function acceptImport() {
+    if (!pending.value) {
+        return
+    }
+    const { inventory: next, file, report } = pending.value
+    pending.value = undefined
+    show(next)
+    autosave(next)
+    loadNotice.value = { file, loaded: next.len(), report }
+}
+
+async function importFile() {
+    const input = fileInput.value
+    const file = input?.files?.[0]
+    if (!input || !file || !db.value) {
+        return
+    }
+    input.value = ''
+    readingFile.value = true
+    try {
+        pending.value = { file: file.name, ...(await readSisFile(db.value, file)) }
+        if (inventory.value?.is_empty()) {
+            acceptImport()
+        }
+    } catch (e) {
+        loadNotice.value = { file: file.name, error: words(e) }
+    } finally {
+        readingFile.value = false
     }
 }
 </script>
@@ -49,10 +187,36 @@ function change(apply: (inventory: SisInventory, db: Sis) => void) {
         <p v-if="loadError" role="alert">{{ loadError }}</p>
         <p v-else-if="!inventory">Loading SIS…</p>
         <template v-else>
+            <p v-if="saveError" class="save-error" role="alert">Save failed: {{ saveError }} Export to keep these SIS.</p>
+            <LoadReport
+                v-if="loadNotice"
+                :file="loadNotice.file"
+                :loaded="loadNotice.loaded"
+                :report="loadNotice.report"
+                :error="loadNotice.error"
+                :names="byId"
+                :key-of="(r: { sis_id: number }) => r.sis_id"
+                :units="['SIS', 'SIS']"
+                @dismiss="loadNotice = undefined"
+            >
+                <button v-if="loadNotice.unreadable !== undefined" type="button" @click="download('saved-sis.json', loadNotice.unreadable)">
+                    Download
+                </button>
+            </LoadReport>
+            <button type="button" :disabled="readingFile" @click="fileInput?.click()">Import</button>
+            <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
+            <button type="button" @click="exportInventory(inventory, 'sis')">Export</button>
+            <ConfirmDialog
+                v-if="pending"
+                :message="`Replace the ${inventory.len()} SIS here with the ${pending.inventory.len()} SIS in ${pending.file}?`"
+                action="Replace"
+                @confirm="acceptImport"
+                @cancel="cancelImport"
+            />
             <div class="owned">
                 <ul v-if="owned.length">
                     <li v-for="row in owned" :key="row.sis_id">
-                        <button type="button" :aria-label="`Remove one ${row.name}`" @click="change((inv) => inv.remove(row.entries.at(-1)!))">
+                        <button type="button" :aria-label="`Remove one ${row.name}`" @click="remove(row, $event)">
                             Remove
                         </button>
                         {{ row.name }} × {{ row.entries.length }}
@@ -84,5 +248,9 @@ function change(apply: (inventory: SisInventory, db: Sis) => void) {
     position: sticky;
     bottom: 0;
     background: Canvas;
+}
+.save-error {
+    top: 0;
+    bottom: auto;
 }
 </style>

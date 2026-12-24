@@ -1,5 +1,6 @@
 import type { Attribute } from './cards'
-import init, { Sis, type SisInventory } from '../wasm/bindings.js'
+import type { Report } from './db'
+import init, { max_deck_bytes, Sis, SisInventory } from '../wasm/bindings.js'
 
 export interface SisRow {
     sis_id: number
@@ -46,4 +47,30 @@ export function readSisEntries(inventory: SisInventory): SisEntryRow[] {
         rows.set(sis_id, row)
     })
     return [...rows.values()].sort((a, b) => a.sis_id - b.sis_id)
+}
+
+export type SisLoadReport = Report<{ sis_id: number }>
+
+export function parseSis(db: Sis, json: string): { inventory: SisInventory; report: SisLoadReport } {
+    const loaded = SisInventory.parse(db, json)
+    const report = JSON.parse(loaded.report) as SisLoadReport
+    return { inventory: loaded.into_inventory(), report }
+}
+
+export const SAVED_SIS = 'inventory.sis'
+
+export function saveSis(inventory: SisInventory, storage: Pick<Storage, 'setItem'> = localStorage) {
+    storage.setItem(SAVED_SIS, inventory.to_json())
+}
+
+export function savedSis(storage: Pick<Storage, 'getItem'> = localStorage): string | null {
+    return storage.getItem(SAVED_SIS)
+}
+
+export async function readSisFile(db: Sis, file: Blob): Promise<{ inventory: SisInventory; report: SisLoadReport }> {
+    const max = max_deck_bytes()
+    if (file.size > max) {
+        throw new Error(`larger than any SIS file (over ${max / 1024} KB)`)
+    }
+    return parseSis(db, await file.text())
 }
