@@ -7,13 +7,14 @@ import { test } from 'node:test'
 import type { AccessoryIndex } from './accessories'
 import type { CardIndex } from './cards'
 import { parseDeck, readDeckFile, readEntries, SAVED_DECK, saveDeck, savedDeck, type Choices, type DeckFile } from './db.ts'
-import { Cards, Deck, initSync, max_deck_bytes, max_gallery } from '../wasm/bindings.js'
+import { Cards, Deck, initSync, max_cards, max_deck_bytes, max_gallery } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, ROOT))
 
 initSync({ module: read('frontend/src/wasm/bindings_bg.wasm') })
 
+const MAX_CARDS = max_cards()
 const MAX_GALLERY = 5002
 const MAX_NAME_CHARS = 100
 const index = JSON.parse(read('archive/cards-index.json').toString()) as CardIndex
@@ -68,11 +69,11 @@ test('promos preidolized', () => {
 test('rejections', () => {
     const deck = new Deck('bad')
     throws(() => deck.add_default(cards, 0), /invalid card_id/)
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < MAX_CARDS; i++) {
         deck.add_default(cards, 64)
     }
     throws(() => deck.add_default(cards, 64), /deck is full/)
-    equal(deck.len(), 300)
+    equal(deck.len(), MAX_CARDS)
 })
 
 // Should never actually happen in the first place buttttt can never be too safe.
@@ -168,7 +169,6 @@ test('ids post removal', () => {
     throws(() => deck.remove(1), /no such entry/)
     throws(() => deck.edit(cards, 1, true, 1, 4, 100), /no such entry/)
     // The lowest gaps are filled first because that's how the Rust side is set up.
-    // I think the intention was to make it easier to check that less than 300 cards were in a deck?
     equal(deck.add_default(cards, 79), 1)
     deepStrictEqual(
         readEntries(deck).map(({ card_id }) => card_id),

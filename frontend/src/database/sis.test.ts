@@ -3,13 +3,14 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import { parseSis, readSisEntries, readSisFile, SAVED_SIS, saveSis, savedSis, setSisQuantity, type SisIndex } from './sis.ts'
-import { initSync, max_deck_bytes, Sis, SisInventory } from '../wasm/bindings.js'
+import { initSync, max_deck_bytes, max_sis, Sis, SisInventory } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, ROOT))
 
 initSync({ module: read('frontend/src/wasm/bindings_bg.wasm') })
 
+const MAX_SIS = max_sis()
 const index = JSON.parse(read('archive/sis-index.json').toString()) as SisIndex
 const sis = new Sis(read('archive/sis.rkyv'))
 const [first, second] = index.sis.map((s) => s.sis_id)
@@ -100,24 +101,24 @@ test('SIS quantity totals', () => {
 
 test('SIS quantity capacity overflow prevention', () => {
     const inv = new SisInventory('almost full')
-    for (let i = 0; i < 299; i++) {
+    for (let i = 0; i < MAX_SIS - 1; i++) {
         inv.add(sis, first!)
     }
     const before = inv.to_json()
     throws(() => setSisQuantity(inv, sis, second!, 2), /SIS inventory is full/)
     equal(inv.to_json(), before)
     setSisQuantity(inv, sis, second!, 1)
-    equal(inv.len(), 300)
+    equal(inv.len(), MAX_SIS)
     inv.free()
 })
 
 test('full sis inventory says sorry friend I am full', () => {
     const inv = new SisInventory('full')
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < MAX_SIS; i++) {
         inv.add(sis, first!)
     }
     throws(() => inv.add(sis, first!), /SIS inventory is full/)
-    equal(inv.len(), 300)
+    equal(inv.len(), MAX_SIS)
     inv.free()
 })
 

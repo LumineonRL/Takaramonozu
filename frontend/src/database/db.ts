@@ -1,4 +1,5 @@
 // Not a real db, but the rkyvs kind of serve that role.
+// This should probably be renamed anyway to make it clear this is specifically for cards.
 
 import init, { Cards, Deck, max_deck_bytes } from '../wasm/bindings.js'
 

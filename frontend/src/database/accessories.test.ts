@@ -12,7 +12,7 @@ import {
     type AccessoryIndex,
 } from './accessories.ts'
 import { SAVED_DECK } from './db.ts'
-import { Accessories, AccessoryInventory, initSync, max_deck_bytes, skill_level_range } from '../wasm/bindings.js'
+import { Accessories, AccessoryInventory, initSync, max_accessories, max_deck_bytes, skill_level_range } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, ROOT))
@@ -49,6 +49,17 @@ test('accessory add validates using manager', () => {
     }
     throws(() => inv.add(accessories, 0.5, 1.5), /invalid acc_id, skill level/)
     equal(inv.len(), 1)
+    inv.free()
+})
+
+test('full accessory inventory rejects another copy', () => {
+    const inv = new AccessoryInventory('full')
+    const capacity = max_accessories()
+    for (let i = 0; i < capacity; i++) {
+        inv.add(accessories, first!, 1)
+    }
+    throws(() => inv.add(accessories, first!, 1), /accessory inventory is full/)
+    equal(inv.len(), capacity)
     inv.free()
 })
 

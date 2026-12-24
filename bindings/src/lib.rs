@@ -29,6 +29,24 @@ pub fn max_deck_bytes() -> usize {
 
 #[wasm_bindgen]
 #[must_use]
+pub fn max_cards() -> usize {
+    card::MAX_CARDS
+}
+
+#[wasm_bindgen]
+#[must_use]
+pub fn max_accessories() -> usize {
+    accessory::MAX_ACCESSORIES
+}
+
+#[wasm_bindgen]
+#[must_use]
+pub fn max_sis() -> usize {
+    sis::MAX_SIS
+}
+
+#[wasm_bindgen]
+#[must_use]
 pub fn max_gallery() -> u32 {
     MAX_GALLERY
 }
