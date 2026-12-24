@@ -2,7 +2,7 @@ import { deepStrictEqual, equal, rejects, throws } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import { parseSis, readSisEntries, readSisFile, SAVED_SIS, saveSis, savedSis, type SisIndex } from './sis.ts'
+import { parseSis, readSisEntries, readSisFile, SAVED_SIS, saveSis, savedSis, setSisQuantity, type SisIndex } from './sis.ts'
 import { initSync, max_deck_bytes, Sis, SisInventory } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
@@ -79,6 +79,35 @@ test('sis grouping', () => {
         { sis_id: first, entries: [0, 1] },
         { sis_id: second, entries: [2] },
     ])
+    inv.free()
+})
+
+test('SIS quantity totals', () => {
+    const inv = new SisInventory('quantities')
+    inv.add(sis, first!)
+    inv.add(sis, second!)
+    setSisQuantity(inv, sis, first!, 9)
+    equal(inv.len(), 10)
+    for (const n of [-1, 1.5, 10]) {
+        throws(() => setSisQuantity(inv, sis, first!, n), RangeError)
+    }
+    setSisQuantity(inv, sis, first!, 1)
+    deepStrictEqual(Array.from(inv.ids()), [0, 1])
+    setSisQuantity(inv, sis, first!, 0)
+    deepStrictEqual(readSisEntries(inv), [{ sis_id: second, entries: [1] }])
+    inv.free()
+})
+
+test('SIS quantity capacity overflow prevention', () => {
+    const inv = new SisInventory('almost full')
+    for (let i = 0; i < 299; i++) {
+        inv.add(sis, first!)
+    }
+    const before = inv.to_json()
+    throws(() => setSisQuantity(inv, sis, second!, 2), /SIS inventory is full/)
+    equal(inv.to_json(), before)
+    setSisQuantity(inv, sis, second!, 1)
+    equal(inv.len(), 300)
     inv.free()
 })
 

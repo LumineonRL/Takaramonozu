@@ -2,6 +2,8 @@
 import { computed, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import LoadReport from './LoadReport.vue'
+import SisDialog from './SisDialog.vue'
+import { sisIcon } from '../core/assets'
 import { download, exportInventory } from '../core/download'
 import { byName } from '../core/names'
 import {
@@ -13,6 +15,7 @@ import {
     SAVED_SIS,
     saveSis,
     savedSis,
+    setSisQuantity,
     type SisEntryRow,
     type SisLoadReport,
     type SisRow,
@@ -45,37 +48,25 @@ const entries = ref<SisEntryRow[]>([])
 const byId = computed(() => new Map(rows.value?.map((row) => [row.sis_id, row])))
 const owned = computed(() => entries.value.map((row) => ({ ...row, name: byId.value.get(row.sis_id)?.name ?? `#${row.sis_id}` })))
 const counts = computed(() => new Map(entries.value.map((row) => [row.sis_id, row.entries.length])))
-const changeError = ref<string>()
+const dialog = ref<{ sis_id: number; name: string; count: number }>()
+const dialogError = ref<string>()
 
-let removedButton: { bounds: DOMRect; until: number } | undefined
-
-function remove(row: SisEntryRow, event: MouseEvent) {
-    if (event.detail > 0 && removedButton && event.timeStamp < removedButton.until) {
-        const { left, right, top, bottom } = removedButton.bounds
-        if (event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom) {
-            return
-        }
-    }
-    change((inv) => {
-        inv.remove(row.entries.at(-1)!)
-        if (row.entries.length === 1 && event.detail > 0 && event.currentTarget instanceof HTMLButtonElement) {
-            removedButton = { bounds: event.currentTarget.getBoundingClientRect(), until: event.timeStamp + 500 }
-        }
-    })
+function open(row: { sis_id: number; name: string }) {
+    dialogError.value = undefined
+    dialog.value = { sis_id: row.sis_id, name: row.name, count: counts.value.get(row.sis_id) ?? 0 }
 }
 
-function change(apply: (inventory: SisInventory, db: Sis) => void) {
-    if (!inventory.value || !db.value) {
+function save(quantity: number) {
+    if (!dialog.value || !inventory.value || !db.value) {
         return
     }
     try {
-        removedButton = undefined
-        apply(inventory.value, db.value)
+        setSisQuantity(inventory.value, db.value, dialog.value.sis_id, quantity)
         entries.value = readSisEntries(inventory.value)
-        changeError.value = undefined
         autosave(inventory.value)
+        dialog.value = undefined
     } catch (e) {
-        changeError.value = words(e)
+        dialogError.value = words(e)
     }
 }
 
@@ -91,8 +82,7 @@ function show(next: SisInventory) {
     inventory.value?.free()
     inventory.value = next
     entries.value = readSisEntries(next)
-    changeError.value = undefined
-    removedButton = undefined
+    dialog.value = undefined
 }
 
 function autosave(current: SisInventory) {
@@ -213,44 +203,96 @@ async function importFile() {
                 @confirm="acceptImport"
                 @cancel="cancelImport"
             />
-            <div class="owned">
-                <ul v-if="owned.length">
-                    <li v-for="row in owned" :key="row.sis_id">
-                        <button type="button" :aria-label="`Remove one ${row.name}`" @click="remove(row, $event)">
-                            Remove
-                        </button>
-                        {{ row.name }} × {{ row.entries.length }}
-                    </li>
-                </ul>
-                <p v-else>Search below to add SIS.</p>
-            </div>
-            <label>Search by name <input v-model="query" type="search" /></label>
-            <p v-if="query.trim() && found.length === 0">No SIS match.</p>
-            <ul v-if="found.length">
-                <li v-for="row in found" :key="row.sis_id">
-                    <button type="button" :aria-label="`Add ${row.name}`" @click="change((inv, d) => inv.add(d, row.sis_id))">Add</button>
-                    {{ row.name }} — {{ row.attribute }}, {{ row.effect }}, {{ row.slots }} {{ row.slots === 1 ? 'slot' : 'slots' }}
-                    <template v-if="counts.has(row.sis_id)">({{ counts.get(row.sis_id) }} owned)</template>
+            <SisDialog
+                v-if="dialog"
+                :sis="dialog"
+                :error="dialogError"
+                @save="save"
+                @change="dialogError = undefined"
+                @cancel="dialog = undefined"
+            />
+            <ul v-if="owned.length" class="owned">
+                <li v-for="row in owned" :key="row.sis_id">
+                    <button
+                        type="button"
+                        :title="`${row.name} × ${row.entries.length}`"
+                        :aria-label="`Edit ${row.name}, ${row.entries.length} owned`"
+                        @click="open(row)"
+                    >
+                        <img :src="sisIcon(row.sis_id)" width="64" height="64" alt="" loading="lazy" />
+                        <span>{{ row.entries.length }}</span>
+                    </button>
                 </li>
             </ul>
-            <p v-if="changeError" role="alert">{{ changeError }}</p>
+            <p v-else>Search below to add SIS.</p>
+            <label>Search by name <input v-model="query" type="search" /></label>
+            <p v-if="query.trim() && found.length === 0">No SIS match.</p>
+            <ul v-if="found.length" class="results">
+                <li v-for="row in found" :key="row.sis_id">
+                    <button type="button" :aria-label="`${counts.has(row.sis_id) ? 'Edit' : 'Add'} ${row.name}`" @click="open(row)">
+                        {{ counts.has(row.sis_id) ? 'Edit' : 'Add' }}
+                    </button>
+                    <img :src="sisIcon(row.sis_id)" width="40" height="40" alt="" loading="lazy" />
+                    <span>
+                        {{ row.name }} — {{ row.attribute }}, {{ row.effect }}, {{ row.slots }} {{ row.slots === 1 ? 'slot' : 'slots' }}
+                        <template v-if="counts.has(row.sis_id)">({{ counts.get(row.sis_id) }} owned)</template>
+                    </span>
+                </li>
+            </ul>
         </template>
     </section>
 </template>
 
 <style scoped>
-.owned {
-    height: 12em;
-    margin-bottom: 0.5em;
-    overflow-y: auto;
+ul {
+    padding: 0;
 }
-[role='alert'] {
-    position: sticky;
-    bottom: 0;
-    background: Canvas;
+.results li {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    align-items: center;
+    gap: 0.5em;
+    overflow-wrap: anywhere;
+}
+.owned {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    list-style: none;
+}
+.owned button {
+    display: block;
+    position: relative;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+    background: none;
+    border: none;
+    border-radius: 50%;
+}
+.owned button:hover,
+.owned button:focus-visible {
+    outline: 3px solid #2a6fd6;
+    outline-offset: 1px;
+}
+.owned img {
+    display: block;
+}
+.owned span {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 0 3px;
+    font-size: 10px;
+    line-height: 12px;
+    color: #fff;
+    background: rgb(0 0 0 / 75%);
+    border-bottom-left-radius: 2px;
 }
 .save-error {
+    position: sticky;
     top: 0;
-    bottom: auto;
+    background: Canvas;
+    z-index: 1;
 }
 </style>

@@ -17,3 +17,7 @@ export function frameBadge(attribute: Attribute, rarity: Rarity): string {
 export function accessoryIcon(accId: number): string {
     return `${ASSETS}/accessory/${accId}.png`
 }
+
+export function sisIcon(sisId: number): string {
+    return `${ASSETS}/sis/${sisId}.png`
+}
