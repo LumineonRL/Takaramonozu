@@ -222,7 +222,9 @@ window.addEventListener('storage', (e) => {
         return
     }
     try {
-        show(parseDeck(db.value, e.newValue).deck)
+        const { deck: next } = parseDeck(db.value, e.newValue)
+        confirming.value?.answer(false)
+        show(next)
     } catch {
         // is this supposed to be empty what else would you do here?
     }
