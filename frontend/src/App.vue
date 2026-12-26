@@ -222,6 +222,10 @@ window.addEventListener('storage', (e) => {
         return
     }
     try {
+        // In case newer save occurs while this event is still queued up.
+        if (e.newValue !== savedDeck()) {
+            return
+        }
         const { deck: next } = parseDeck(db.value, e.newValue)
         confirming.value?.answer(false)
         show(next)
