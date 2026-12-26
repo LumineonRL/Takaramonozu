@@ -22,6 +22,8 @@ import {
 } from '../database/sis'
 import { SisInventory, type Sis } from '../wasm/bindings.js'
 
+defineProps<{ active: boolean }>()
+
 const rows = shallowRef<SisRow[]>()
 const db = shallowRef<Sis>()
 const inventory = shallowRef<SisInventory>()
@@ -77,12 +79,14 @@ const saveError = ref<string>()
 let unsaved = false
 const loadNotice = ref<{ file: string; loaded?: number; report?: SisLoadReport; error?: string; unreadable?: string }>()
 const pending = shallowRef<{ file: string; inventory: SisInventory; report: SisLoadReport }>()
+const clearing = ref(false)
 
 function show(next: SisInventory) {
     inventory.value?.free()
     inventory.value = next
     entries.value = readSisEntries(next)
     dialog.value = undefined
+    clearing.value = false
 }
 
 function autosave(current: SisInventory) {
@@ -150,6 +154,13 @@ function acceptImport() {
     loadNotice.value = { file, loaded: next.len(), report }
 }
 
+function clearSis() {
+    const empty = new SisInventory('SIS')
+    show(empty)
+    autosave(empty)
+    loadNotice.value = undefined
+}
+
 async function importFile() {
     const input = fileInput.value
     const file = input?.files?.[0]
@@ -172,36 +183,48 @@ async function importFile() {
 </script>
 
 <template>
-    <section>
+    <Teleport defer to="#notices">
+        <p v-if="saveError" :class="{ 'save-error': active }" role="alert">Save failed: {{ saveError }} Export to keep these SIS.</p>
+        <LoadReport
+            v-if="loadNotice"
+            :file="loadNotice.file"
+            :loaded="loadNotice.loaded"
+            :report="loadNotice.report"
+            :error="loadNotice.error"
+            :names="byId"
+            :key-of="(r: { sis_id: number }) => r.sis_id"
+            :units="['SIS', 'SIS']"
+            @dismiss="loadNotice = undefined"
+        >
+            <button v-if="loadNotice.unreadable !== undefined" type="button" @click="download('saved-sis.json', loadNotice.unreadable)">
+                Download
+            </button>
+        </LoadReport>
+    </Teleport>
+    <section v-show="active">
         <h2>School Idol Skills</h2>
         <p v-if="loadError" role="alert">{{ loadError }}</p>
         <p v-else-if="!inventory">Loading SIS…</p>
         <template v-else>
-            <p v-if="saveError" class="save-error" role="alert">Save failed: {{ saveError }} Export to keep these SIS.</p>
-            <LoadReport
-                v-if="loadNotice"
-                :file="loadNotice.file"
-                :loaded="loadNotice.loaded"
-                :report="loadNotice.report"
-                :error="loadNotice.error"
-                :names="byId"
-                :key-of="(r: { sis_id: number }) => r.sis_id"
-                :units="['SIS', 'SIS']"
-                @dismiss="loadNotice = undefined"
-            >
-                <button v-if="loadNotice.unreadable !== undefined" type="button" @click="download('saved-sis.json', loadNotice.unreadable)">
-                    Download
-                </button>
-            </LoadReport>
-            <button type="button" :disabled="readingFile" @click="fileInput?.click()">Import</button>
-            <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
-            <button type="button" @click="exportInventory(inventory, 'sis')">Export</button>
+            <div class="actions">
+                <button type="button" :disabled="readingFile" @click="fileInput?.click()">Import</button>
+                <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
+                <button type="button" @click="exportInventory(inventory, 'sis')">Export</button>
+                <button type="button" :disabled="readingFile || entries.length === 0" @click="clearing = true">Clear SIS</button>
+            </div>
             <ConfirmDialog
                 v-if="pending"
                 :message="`Replace the ${inventory.len()} SIS here with the ${pending.inventory.len()} SIS in ${pending.file}?`"
                 action="Replace"
                 @confirm="acceptImport"
                 @cancel="cancelImport"
+            />
+            <ConfirmDialog
+                v-if="clearing"
+                :message="`Remove ${inventory.len() === 1 ? '1 SIS' : `all ${inventory.len()} SIS`} from this inventory?`"
+                action="Clear"
+                @confirm="clearSis"
+                @cancel="clearing = false"
             />
             <SisDialog
                 v-if="dialog"
@@ -246,6 +269,11 @@ async function importFile() {
 <style scoped>
 ul {
     padding: 0;
+}
+.actions {
+    display: flex;
+    gap: 0.5em;
+    margin-bottom: 0.5em;
 }
 .results li {
     display: grid;

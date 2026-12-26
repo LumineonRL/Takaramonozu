@@ -288,8 +288,9 @@ async function importFile() {
                 Download
             </button>
         </LoadReport>
+        <div id="notices"></div>
         <AccessoryPage :active="page === 'accessory'" />
-        <SisPage v-show="page === 'sis'" />
+        <SisPage :active="page === 'sis'" />
         <div v-show="page === 'deck'">
             <section v-if="deck">
                 <div class="actions">
@@ -397,5 +398,8 @@ main {
     display: flex;
     gap: 0.5em;
     margin-bottom: 0.5em;
+}
+#notices {
+    display: contents;
 }
 </style>
