@@ -179,6 +179,7 @@ function show(next: Deck) {
 
 const SAVED_LABEL = 'Saved deck'
 const saveError = ref<string>()
+let unsaved = false
 const unreadable = ref<string>()
 
 function autosave() {
@@ -187,8 +188,10 @@ function autosave() {
     }
     try {
         saveDeck(deck.value)
+        unsaved = false
         saveError.value = undefined
     } catch (e) {
+        unsaved = true
         saveError.value = words(e)
     }
 }
@@ -218,7 +221,7 @@ function restoreDeck(db: Cards): Deck {
 }
 
 window.addEventListener('storage', (e) => {
-    if (e.key !== SAVED_DECK || e.newValue === null || !db.value) {
+    if (e.key !== SAVED_DECK || e.newValue === null || !db.value || unsaved) {
         return
     }
     try {

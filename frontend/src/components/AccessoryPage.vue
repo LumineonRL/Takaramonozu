@@ -107,6 +107,7 @@ const readingFile = ref(false)
 const loadNotice = ref<{ file: string; loaded?: number; report?: AccessoryLoadReport; error?: string; unreadable?: string }>()
 const confirming = shallowRef<{ message: string; action: string; answer: (yes: boolean) => void }>()
 const saveError = ref<string>()
+let unsaved = false
 const SAVED_LABEL = 'Saved accessories'
 
 function show(next: AccessoryInventory) {
@@ -119,8 +120,10 @@ function show(next: AccessoryInventory) {
 function autosave(current: AccessoryInventory) {
     try {
         saveAccessories(current)
+        unsaved = false
         saveError.value = undefined
     } catch (e) {
+        unsaved = true
         saveError.value = words(e)
     }
 }
@@ -147,7 +150,7 @@ function restore(accessories: Accessories): AccessoryInventory {
 }
 
 function onStorage(e: StorageEvent) {
-    if (e.key !== SAVED_ACCESSORIES || e.newValue === null || !db.value) {
+    if (e.key !== SAVED_ACCESSORIES || e.newValue === null || !db.value || unsaved) {
         return
     }
     try {
