@@ -159,7 +159,7 @@ function onStorage(e: StorageEvent) {
         confirming.value?.answer(false)
         show(next)
     } catch {
-        // Keeps current inventory if another tab tries to write bad.
+        // Keeps current inventory if another tab tries to write bad dad.
     }
 }
 window.addEventListener('storage', onStorage)
@@ -271,27 +271,27 @@ async function importFile() {
                 </tbody>
             </table>
         </div>
-        <AccessoryDialog
-            v-if="dialog"
-            :key="dialog.entry ?? `add ${dialog.accessory.acc_id}`"
-            :accessory="dialog.accessory"
-            :levels="levels"
-            :start="dialog.start"
-            :editing="dialog.entry !== undefined"
-            :error="dialogError"
-            @save="save"
-            @change="dialogError = undefined"
-            @remove="remove"
-            @cancel="dialog = undefined"
-        />
-        <ConfirmDialog
-            v-if="confirming"
-            :message="confirming.message"
-            :action="confirming.action"
-            @confirm="confirming.answer(true)"
-            @cancel="confirming.answer(false)"
-        />
     </div>
+    <AccessoryDialog
+        v-if="dialog"
+        :key="dialog.entry ?? `add ${dialog.accessory.acc_id}`"
+        :accessory="dialog.accessory"
+        :levels="levels"
+        :start="dialog.start"
+        :editing="dialog.entry !== undefined"
+        :error="dialogError"
+        @save="save"
+        @change="dialogError = undefined"
+        @remove="remove"
+        @cancel="dialog = undefined"
+    />
+    <ConfirmDialog
+        v-if="confirming"
+        :message="confirming.message"
+        :action="confirming.action"
+        @confirm="confirming.answer(true)"
+        @cancel="confirming.answer(false)"
+    />
 </template>
 
 <style scoped>

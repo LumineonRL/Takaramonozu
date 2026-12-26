@@ -212,28 +212,6 @@ async function importFile() {
                 <button type="button" @click="exportInventory(inventory, 'sis')">Export</button>
                 <button type="button" :disabled="readingFile || entries.length === 0" @click="clearing = true">Clear SIS</button>
             </div>
-            <ConfirmDialog
-                v-if="pending"
-                :message="`Replace the ${inventory.len()} SIS here with the ${pending.inventory.len()} SIS in ${pending.file}?`"
-                action="Replace"
-                @confirm="acceptImport"
-                @cancel="cancelImport"
-            />
-            <ConfirmDialog
-                v-if="clearing"
-                :message="`Remove ${inventory.len() === 1 ? '1 SIS' : `all ${inventory.len()} SIS`} from this inventory?`"
-                action="Clear"
-                @confirm="clearSis"
-                @cancel="clearing = false"
-            />
-            <SisDialog
-                v-if="dialog"
-                :sis="dialog"
-                :error="dialogError"
-                @save="save"
-                @change="dialogError = undefined"
-                @cancel="dialog = undefined"
-            />
             <ul v-if="owned.length" class="owned">
                 <li v-for="row in owned" :key="row.sis_id">
                     <button
@@ -264,6 +242,29 @@ async function importFile() {
             </ul>
         </template>
     </section>
+
+    <ConfirmDialog
+        v-if="inventory && pending"
+        :message="`Replace these SIS with the SIS in ${pending.file}?`"
+        action="Replace"
+        @confirm="acceptImport"
+        @cancel="cancelImport"
+    />
+    <ConfirmDialog
+        v-if="inventory && clearing"
+        :message="`Remove ${inventory.len() === 1 ? '1 SIS' : `all ${inventory.len()} SIS`} from this inventory?`"
+        action="Clear"
+        @confirm="clearSis"
+        @cancel="clearing = false"
+    />
+    <SisDialog
+        v-if="dialog"
+        :sis="dialog"
+        :error="dialogError"
+        @save="save"
+        @change="dialogError = undefined"
+        @cancel="dialog = undefined"
+    />
 </template>
 
 <style scoped>
