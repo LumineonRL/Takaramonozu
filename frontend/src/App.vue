@@ -250,6 +250,7 @@ function clearDeck() {
 }
 
 const fileInput = useTemplateRef('file')
+const readingFile = ref(false)
 
 async function importFile() {
     const input = fileInput.value
@@ -259,11 +260,14 @@ async function importFile() {
     }
     input.value = ''
     let parsed
+    readingFile.value = true
     try {
         parsed = await readDeckFile(db.value, file)
     } catch (e) {
         loadNotice.value = { file: file.name, error: words(e) }
         return
+    } finally {
+        readingFile.value = false
     }
     const { deck: next, report } = parsed
     const n = next.len()
@@ -303,10 +307,10 @@ async function importFile() {
         <div v-show="page === 'deck'">
             <section v-if="deck">
                 <div class="actions">
-                    <button type="button" @click="fileInput?.click()">Import</button>
+                    <button type="button" :disabled="readingFile" @click="fileInput?.click()">Import</button>
                     <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile" />
                     <button type="button" @click="exportInventory(deck, 'deck')">Export</button>
-                    <button type="button" :disabled="entries.length === 0" @click="clearDeck">Clear deck</button>
+                    <button type="button" :disabled="readingFile || entries.length === 0" @click="clearDeck">Clear deck</button>
                 </div>
                 <MemoryGallery :values="gallery" :max="max_gallery()" :error="galleryError" @set="setGallery" />
                 <DeckEntries v-if="entries.length > 0" :entries="entries" :cards="byId" @pick="openEdit" />
