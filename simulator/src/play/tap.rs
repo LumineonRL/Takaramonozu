@@ -10,7 +10,7 @@ const BASE: u64 = 80;
 /// 1.00x -> 100. Again, floats are cringe.
 pub(super) const UNIT: u16 = 100;
 
-/// Note multipliers can have an extra decimal. A swing hold gets a 0.625x multiplier. The scrape dropped the
+/// Note multipliers can have an extra decimal. A swing hold gets a 0.625x multiplier.
 /// Update: swing holds are very much real, it was the data that was wrong.
 /// This is pretty big actually because affects burrito's sim too.
 const NOTE_UNIT: u16 = 1000;
@@ -24,7 +24,7 @@ const JUDGEMENT_UNIT: u16 = 625;
 /// Perfects are a 1.00x multiplier.
 const PERFECT: u16 = JUDGEMENT_UNIT;
 
-/// Greats are a 0.88x multiplier 500/625 = 0.88
+/// Greats are a 0.88x multiplier 550/625 = 0.88
 const GREAT: u16 = 550;
 
 /// A hold GREAT at both ends: 484/625 = 0.7744
@@ -103,8 +103,9 @@ impl Worth {
 /// `note_score` with the strength and judgement already multiplied.
 #[expect(clippy::integer_division, reason = "Game mechanic.")]
 pub(super) fn worth_score(worth: u64, combo_note: u32, lane: u16) -> u64 {
-    let factor = u64::from(combo_note).saturating_mul(u64::from(lane));
-    worth.saturating_mul(factor) / DIVISOR
+    let factor = u64::from(combo_note).wrapping_mul(u64::from(lane));
+    debug_assert!(worth.checked_mul(factor).is_some(), "worth {worth}");
+    worth.wrapping_mul(factor) / DIVISOR
 }
 
 /// Transcription of `combo_bonuses.json`.
@@ -203,7 +204,7 @@ const MAX_COMBO: u64 = match COMBO_BONUS.last() {
 
 /// `floor(team_strength * combo * lane * note * judgement / 500_000_000_000)`.
 /// This was originally a `saturating_mul` rather than a `wrapping_mul`, but profiling showed the this was
-/// one of the hottest functions in the sim and looking through the assembly showed that the bounds check
+/// one of the hottest functions in the sim and looking through the assembly showed that the overflow check
 /// was not being yeeted by the compiler.
 /// Swapping in a `wrapping_mul` instead bumped this from 2.53 million trials/second across 24 threads, up to 2.61 million
 /// so not massive but actually kind of massive?
@@ -233,8 +234,22 @@ pub(super) const fn combo_eighths(combo: u16, event: Event) -> u16 {
 #[inline]
 #[expect(clippy::integer_division, reason = "exact`")]
 pub(super) fn overheal_score(strength: u64, combo_eighths: u16, lane: u16, judgement: u16) -> u64 {
-    let factor = u64::from(u32::from(combo_eighths).saturating_mul(u32::from(lane)))
-        .saturating_mul(u64::from(judgement));
+    let factor = u64::from(u32::from(combo_eighths).wrapping_mul(u32::from(lane)))
+        .wrapping_mul(u64::from(judgement));
+    debug_assert!(strength.checked_mul(factor).is_some(), "strength with hearts {strength}");
+    strength.wrapping_mul(factor) / OVERHEAL_DIVISOR
+}
+
+#[inline]
+#[expect(clippy::integer_division, reason = "exact")]
+pub(super) fn overheal_score_checked(
+    strength: u64,
+    combo_eighths: u16,
+    lane: u16,
+    judgement: u16,
+) -> u64 {
+    let factor = u64::from(u32::from(combo_eighths).wrapping_mul(u32::from(lane)))
+        .wrapping_mul(u64::from(judgement));
     strength.saturating_mul(factor) / OVERHEAL_DIVISOR
 }
 
@@ -242,9 +257,10 @@ pub(super) fn overheal_score(strength: u64, combo_eighths: u16, lane: u16, judge
 #[expect(clippy::integer_division, reason = "exact")]
 pub(super) fn overheal_score_val(worth: u64, combo_eighths: u32, lane: u16, heart: u16) -> u64 {
     let factor = u64::from(combo_eighths)
-        .saturating_mul(u64::from(lane))
-        .saturating_mul(u64::from(heart));
-    worth.saturating_mul(factor) / OVERHEAL_DIVISOR
+        .wrapping_mul(u64::from(lane))
+        .wrapping_mul(u64::from(heart));
+    debug_assert!(worth.checked_mul(factor).is_some(), "worth {worth}, hearts {heart}");
+    worth.wrapping_mul(factor) / OVERHEAL_DIVISOR
 }
 
 #[cfg(test)]
@@ -524,19 +540,23 @@ mod tests {
                             * u128::from(heart);
                         let want = whole / u128::from(super::DIVISOR * 10_000);
                         let strength = with_hearts(team_strength, heart);
-                        assert_eq!(
-                            u128::from(super::overheal_score(strength, eighths, lane, judgement)),
-                            want,
-                            "{team_strength} {combo} {lane} {note} {judgement} {heart}"
-                        );
+                        for score in [super::overheal_score, super::overheal_score_checked] {
+                            assert_eq!(
+                                u128::from(score(strength, eighths, lane, judgement)),
+                                want,
+                                "{team_strength} {combo} {lane} {note} {judgement} {heart}"
+                            );
+                        }
                     }
                 }
             }
         }
-        let widest = super::overheal_score(with_hearts(u32::MAX, 30_000), 27 * 10, 121, 675);
-        assert_eq!(widest, u64::MAX / super::OVERHEAL_DIVISOR, "saturates, never wraps");
-        assert!(
-            widest >= super::overheal_score(with_hearts(27_000_000, 30_000), 27 * 10, 121, 675)
+        let limit = u64::MAX / (27 * 10 * 121 * 675);
+        assert!(with_hearts(27_800_000, 30_000) < limit, "{limit}");
+        assert_eq!(
+            super::overheal_score(limit, 27 * 10, 121, 675),
+            limit * (27 * 10 * 121 * 675) / super::OVERHEAL_DIVISOR,
+            "exact at the limit"
         );
     }
 

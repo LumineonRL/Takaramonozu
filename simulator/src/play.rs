@@ -21,10 +21,14 @@ use effect::{Instant, Lasting};
 use judgement::Judgements;
 use queue::Queue;
 use rng::Rng;
-use tap::{JUDGEMENT, UNIT, note_score, overheal_score};
+use tap::{JUDGEMENT, UNIT, note_score, overheal_score, overheal_score_checked};
 
-/// `repr(C)` in the order rustc laid it out before Sync, so the fields every `walk` copy
-/// reads kept their offsets.
+/// `repr(C)` was used during the development process so adding new mechanics didn't reorder the struct and completely
+/// break earlier timings with things landing on different cache lines and more mispredictions and all that.
+/// I actually really enjoy doing struct size math hold on a second. Except okay there's a lot here this is kind of annoying.
+/// I count 2708 bytes with repr(C) and what would be 2704 bytes with repr(Rust).
+/// The simulator is effectively feature complete now, though. I can try just removing repr(C) although I doubt it'd do much considering this
+/// saves a whooping 4 bytes. But yeah, worth considering now.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(C)]
 pub struct Scoring {
@@ -43,11 +47,10 @@ pub struct Scoring {
     pub per_heart: u16,
     pub max_hearts: u16,
     pub max_hp: u8,
-    /// Each lane's stat in the song's attribute, after the leader skill. They sum to `team_strength`.
     pub stats: [u32; LANES],
     /// The lanes an Appeal Boost boosts or a Sync may copy, card then accessory.
     pub targets: [[u16; 2]; LANES],
-    /// An Appeal Boost's percent, card then accessory.
+    /// Appeal Boost's percent, card then accessory.
     pub boosts: [[u16; 2]; LANES],
     /// Card then accessory, at own level + 1..=16 for an Amplify.
     pub amplified: [[[Payload; AMP_LEVELS]; 2]; LANES],
@@ -290,16 +293,25 @@ where
                     lane_bonus[lane],
                 )
             } else if E::HEARTS {
-                overheal_score(
-                    if E::PARAM {
-                        expiry.param_hearted_strength(locked)
-                    } else {
-                        expiry.heart_strength(locked)
-                    },
-                    combo_eighths[tap],
-                    lane_bonus[lane],
-                    JUDGEMENT[usize::from(locked)][usize::from(head)][usize::from(tail)],
-                )
+                let strength = if E::PARAM {
+                    expiry.param_hearted_strength(locked)
+                } else {
+                    expiry.heart_strength(locked)
+                };
+                let judgement =
+                    JUDGEMENT[usize::from(locked)][usize::from(head)][usize::from(tail)];
+                // I kind of hate this but the scores came out the same and this copy is faster with the check bounds left in. Because I don't know I just run the benchmarks.
+                // LLVM works in mysterious ways.
+                if STARS || SCORE || YEAR || E::ANY || E::AMP {
+                    overheal_score(strength, combo_eighths[tap], lane_bonus[lane], judgement)
+                } else {
+                    overheal_score_checked(
+                        strength,
+                        combo_eighths[tap],
+                        lane_bonus[lane],
+                        judgement,
+                    )
+                }
             } else {
                 note_score(
                     if E::PARAM {
