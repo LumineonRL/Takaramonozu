@@ -1,5 +1,6 @@
 //! A slot for each lane + a guest
 
+use core::fmt;
 use core::num::NonZeroU16;
 
 use simulator::accessory::{Accessory, AccessoryDb};
@@ -36,6 +37,20 @@ pub enum Problem {
     /// An equip restriction, whether it's `card_id`/char or Charm/Heal for Scorers/Healers
     Restricted,
     Unknown,
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NoLane => "invalid lane",
+            Self::Empty => "no card in this lane",
+            Self::InUse => "already on this team",
+            Self::Duplicate => "card already has this SIS",
+            Self::NoRoom => "not enough SIS slots",
+            Self::Restricted => "this card can't equip it",
+            Self::Unknown => "no such entry",
+        })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -196,8 +211,14 @@ impl Team {
     /// # Errors
     /// Not a valid lane, a card not in the deck, or already in another lane.
     pub fn can_equip_card(&self, lane: usize, card: EntryId, ctx: Context) -> Result<(), Problem> {
+        self.card_fits(lane, card, ctx.deck)
+    }
+
+    /// # Errors
+    /// [`Team::can_equip_card`].
+    pub fn card_fits(&self, lane: usize, card: EntryId, deck: &Deck) -> Result<(), Problem> {
         self.slots.get(lane).ok_or(Problem::NoLane)?;
-        if ctx.deck.get(card).is_none() {
+        if deck.get(card).is_none() {
             return Err(Problem::Unknown);
         }
         if self.lanes().any(|(l, s)| l != lane && s.card == card) {
@@ -276,9 +297,15 @@ impl Team {
     }
 
     /// # Errors
-    /// As [`Team::can_equip_card`].
+    /// [`Team::can_equip_card`].
     pub fn equip_card(&mut self, lane: usize, card: EntryId, ctx: Context) -> Result<(), Problem> {
-        self.can_equip_card(lane, card, ctx)?;
+        self.place_card(lane, card, ctx.deck)
+    }
+
+    /// # Errors
+    /// [`Team::can_equip_card`].
+    pub fn place_card(&mut self, lane: usize, card: EntryId, deck: &Deck) -> Result<(), Problem> {
+        self.card_fits(lane, card, deck)?;
         *self.at(lane)? = Some(TeamSlot::new(card));
         Ok(())
     }
@@ -369,11 +396,33 @@ impl Team {
         *self.at(lane)? = None;
         Ok(())
     }
+
+    /// For the frontend. If two cards have their lane swapped, this keeps the accessories and SIS attached to each equipped
+    /// to the original card.
+    ///
+    /// # Errors
+    /// Past lane 9.
+    pub fn swap(&mut self, a: usize, b: usize) -> Result<(), Problem> {
+        if a.max(b) >= LANES {
+            return Err(Problem::NoLane);
+        }
+        self.slots.swap(a, b);
+        Ok(())
+    }
+
+    /// Clears every lane whose card has left the deck.
+    pub fn drop_missing(&mut self, deck: &Deck) {
+        for slot in &mut self.slots {
+            if slot.is_some_and(|s| deck.get(s.card).is_none()) {
+                *slot = None;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Context, Problem, Team, TeamSlot};
+    use super::{CENTER, Context, Problem, Team, TeamSlot};
     use crate::accessory::{Accessories, tests::accessories};
     use crate::card::{Deck, Gallery, tests::cards};
     use crate::manager::{EntryId, Manager, Name};
@@ -584,6 +633,49 @@ mod tests {
         assert_eq!(size_of::<Option<EntryId>>(), 2);
         assert_eq!(size_of::<TeamSlot>(), 14);
         assert_eq!(size_of::<Team>(), 128);
+    }
+
+    #[test]
+    fn check_swapping_cards_between_lanes() {
+        let mut f = fixture();
+        let (a, b) = (f.card(true, 8), f.card(true, 8));
+        let (acc, kiss) = (f.acc(AccessoryId(7)), f.owns(SisId(7)));
+        let mut team = Team::default();
+        team.equip_card(0, a, f.ctx()).unwrap();
+        team.equip_accessory(0, acc, f.ctx()).unwrap();
+        team.equip_sis(0, kiss, f.ctx()).unwrap();
+        team.equip_card(1, b, f.ctx()).unwrap();
+        let (first, second) = (team.slot(0), team.slot(1));
+
+        team.swap(0, 1).unwrap();
+        assert_eq!((team.slot(0), team.slot(1)), (second, first));
+        team.swap(1, 8).unwrap();
+        assert_eq!((team.slot(1), team.slot(8)), (None, first), "into an empty lane");
+
+        let before = team;
+        assert_eq!(team.swap(8, 9), Err(Problem::NoLane));
+        assert_eq!(team.swap(9, 8), Err(Problem::NoLane));
+        assert_eq!(team, before);
+    }
+
+    #[test]
+    fn check_drop_missing() {
+        let mut f = fixture();
+        let (a, b) = (f.card(true, 8), f.card(true, 8));
+        let mut team = Team::default();
+        team.equip_card(0, a, f.ctx()).unwrap();
+        team.equip_card(CENTER, b, f.ctx()).unwrap();
+
+        f.deck.remove(a).unwrap();
+        team.drop_missing(&f.deck);
+        assert_eq!(
+            team.lanes().map(|(lane, s)| (lane, s.card())).collect::<Vec<_>>(),
+            [(CENTER, b)]
+        );
+
+        // The next card added takes the id `a` had.
+        assert_eq!(f.card(true, 8), a);
+        assert_eq!(team.slot(0), None);
     }
 
     #[test]

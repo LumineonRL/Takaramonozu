@@ -7,6 +7,7 @@ use deck::card::{self, Choices, Gallery, MAX_GALLERY, Problem, Repair};
 use deck::manager::{Entry, EntryId, Loaded, MAX_NAME_CHARS, Manager, Name, Repairs};
 use deck::sis::{self, Problem as SisProblem};
 use deck::skill_level;
+use deck::team::{self, LANES, Problem as TeamProblem};
 use rkyv::rancor;
 use rkyv::util::AlignedVec;
 use serde::Serialize;
@@ -458,6 +459,60 @@ impl SisInventory {
 }
 
 #[wasm_bindgen]
+#[derive(Default)]
+pub struct Team(team::Team);
+
+#[wasm_bindgen]
+impl Team {
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// # Errors
+    /// `Deck::to_json`.
+    pub fn lanes(&self) -> Result<String, JsError> {
+        let lanes: [Option<usize>; LANES] =
+            core::array::from_fn(|lane| self.0.slot(lane).map(|slot| slot.card().index()));
+        Ok(serde_json::to_string(&lanes)?)
+    }
+
+    /// # Errors
+    /// invalid lane
+    pub fn card_choices(&self, deck: &Deck, lane: f64) -> Result<Vec<usize>, JsError> {
+        let lane = lane_index(lane)?;
+        let fits = |&(id, _): &(EntryId, _)| self.0.card_fits(lane, id, &deck.0).is_ok();
+        Ok(deck.0.entries().filter(fits).map(|(id, _)| id.index()).collect())
+    }
+
+    /// # Errors
+    /// invalid lane, invalid entry, already in another lane
+    pub fn equip_card(&mut self, deck: &Deck, lane: f64, entry: f64) -> Result<(), JsError> {
+        let id = entry_id(entry).ok_or_else(invalid_entry)?;
+        self.0.place_card(lane_index(lane)?, id, &deck.0).map_err(refused)
+    }
+
+    /// # Errors
+    /// invalid lane
+    pub fn swap(&mut self, a: f64, b: f64) -> Result<(), JsError> {
+        self.0.swap(lane_index(a)?, lane_index(b)?).map_err(refused)
+    }
+
+    /// # Errors
+    /// invalid lane
+    pub fn clear(&mut self, lane: f64) -> Result<(), JsError> {
+        self.0.clear(lane_index(lane)?).map_err(refused)
+    }
+
+    /// Clear lanes with cards deleted from the deck.
+    /// Will need to replicate or reuse for accs and SIS too.
+    pub fn drop_missing(&mut self, deck: &Deck) {
+        self.0.drop_missing(&deck.0);
+    }
+}
+
+#[wasm_bindgen]
 pub struct LoadedDeck {
     deck: card::Deck,
     report: String,
@@ -613,6 +668,17 @@ fn entry_id(n: f64) -> Option<EntryId> {
 
 fn invalid_entry() -> JsError {
     JsError::new("no such entry")
+}
+
+fn lane_index(n: f64) -> Result<usize, JsError> {
+    whole_u16(n)
+        .map(usize::from)
+        .filter(|&lane| lane < LANES)
+        .ok_or_else(|| refused(TeamProblem::NoLane))
+}
+
+fn refused(problem: TeamProblem) -> JsError {
+    JsError::new(&problem.to_string())
 }
 
 fn gallery(values: [f64; 3]) -> Option<Gallery> {

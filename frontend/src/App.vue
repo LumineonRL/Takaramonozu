@@ -7,6 +7,7 @@ import DeckEntries from './components/DeckEntries.vue'
 import EntryDialog from './components/EntryDialog.vue'
 import LoadReport from './components/LoadReport.vue'
 import MemoryGallery from './components/MemoryGallery.vue'
+import SimulatePage from './components/SimulatePage.vue'
 import SisPage from './components/SisPage.vue'
 import { download, exportInventory } from './core/download'
 import { pageOf, PAGES } from './core/pages'
@@ -322,6 +323,7 @@ async function importFile() {
             </template>
             <p v-else>Loading cards…</p>
         </div>
+        <SimulatePage v-if="deck" v-show="page === 'simulate'" :deck="deck" :entries="entries" :cards="byId" />
         <EntryDialog
             v-if="dialog"
             :key="dialog.entry ?? `add ${dialog.card.card_id}`"
