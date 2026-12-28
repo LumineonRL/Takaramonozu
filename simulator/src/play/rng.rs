@@ -74,6 +74,18 @@ impl Rng {
         self.below(u32::from(RATE_UNIT)) < u32::from(rate)
     }
 
+    /// For eliminating branches on skills that support it (non-duration skills).
+    /// Works identically to `roll`, except only draws if it needs to draw (hence `need`).
+    #[inline]
+    pub fn roll_if(&mut self, need: bool, rate: Rate) -> bool {
+        let was = self.0.state();
+        let mut ahead = self.clone();
+        let hit = ahead.roll(rate);
+        let state = core::hint::select_unpredictable(need, ahead.0.state(), was);
+        self.0 = Pcg32::from_state(state, self.0.stream());
+        need & hit
+    }
+
     /// As a performance improvement, Judgement RNG is now rolled in batches rather than sequentially.
     /// tldr rolling a batch at a time instead of one at a time leads to more vectorization
     /// Note that it's ONLY for Judgements - the other 3 RNG streams can't (or at least I can't figure out how)
@@ -230,6 +242,24 @@ mod tests {
                         assert_eq!(hits, want.iter().filter(|&&hit| hit).count(), "{case}");
                         assert_eq!(batch.next_u32(), one.next_u32(), "{case}: left elsewhere");
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[expect(clippy::integer_division, reason = "coin flip")]
+    fn check_roll_if() {
+        let mut needs = Rng::new(0, Rng::COIN);
+        for seed in [0, 1, 0x5C00_1D01, u64::MAX] {
+            for rate in [0, 1, 4999, 9250, RATE_UNIT - 1, RATE_UNIT] {
+                let mut plain = Rng::new(seed, Rng::SKILLS);
+                let mut picky = plain.clone();
+                for n in 0..200 {
+                    let need = needs.roll(RATE_UNIT / 2);
+                    let want = need && plain.roll(rate);
+                    assert_eq!(picky.roll_if(need, rate), want, "seed {seed} rate {rate} #{n}");
+                    assert_eq!(picky, plain, "seed {seed} rate {rate} #{n}: left elsewhere");
                 }
             }
         }

@@ -448,6 +448,9 @@ where
     if E::AMP {
         return ordered::<LANDED, MOMENT, E>(mask, now, scoring, rng, out, expiry);
     }
+    if MOMENT && !E::ANY && !E::HEARTS {
+        return scorers::<LANDED>(mask, scoring, rng, out);
+    }
     let mut landed = 0;
     let mut bits = expiry.admit(mask, now);
     while let Some(lane) = bits.highest_one() {
@@ -498,6 +501,50 @@ where
         );
         if LANDED {
             landed |= bit;
+        }
+    }
+    landed
+}
+
+/// This is a specialized version of `fire` with only scorers.
+/// Eliminates branch predictions by adding zero to the score when an acitvation fails instead of branching.
+#[inline(always)]
+fn scorers<const LANDED: bool>(
+    mask: u16,
+    scoring: &Scoring,
+    rng: &mut Rng,
+    out: &mut Outcome,
+) -> u16 {
+    let mut landed = 0;
+    let mut bits = mask;
+    while let Some(lane) = bits.highest_one() {
+        let bit = bits.isolate_highest_one();
+        bits ^= bit;
+        let (Some(skill), Some(accessory)) =
+            (scoring.skills.get(lane as usize), scoring.accessories.get(lane as usize))
+        else {
+            continue;
+        };
+        let hit = rng.roll(skill.chance);
+        let worn_hit = !accessory.is_inert() && rng.roll_if(!hit, accessory.chance);
+        debug_assert!(
+            !hit || matches!(skill.effect, SkillEffect::Scorer | SkillEffect::Healer),
+            "this card does more than score, buddy."
+        );
+        debug_assert!(
+            !worn_hit || matches!(accessory.effect, SkillEffect::Scorer | SkillEffect::Healer),
+            "this accessory does more than score, buddy."
+        );
+        let paid = core::hint::select_unpredictable(
+            hit,
+            skill.value,
+            core::hint::select_unpredictable(worn_hit, accessory.value, 0),
+        );
+        out.skill = out.skill.saturating_add(u64::from(paid));
+        out.activations = out.activations.saturating_add(u32::from(hit));
+        out.accessory_activations = out.accessory_activations.saturating_add(u32::from(worn_hit));
+        if LANDED {
+            landed |= u16::from(hit | worn_hit).wrapping_neg() & bit;
         }
     }
     landed
@@ -569,17 +616,18 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{Schedule, Skill, Triggers};
+    use super::{AccessorySkill, Schedule, Skill, Triggers, fire};
     use crate::play::config::{NoteSpeed, PlayConfig};
+    use crate::play::effect::Instant;
     use crate::play::judgement::Judgements;
     use crate::play::queue::Queue;
     use crate::play::rng::Rng;
     use crate::play::tests::{
         ALWAYS, arena, at, config, fifty_one, only, play, scorer, seeded, sloppy, tap, worn,
     };
-    use crate::play::{Scoring, run};
+    use crate::play::{Outcome, Scoring, run};
     use crate::scalar::{RATE_UNIT, Rate};
-    use crate::skill::TriggerType;
+    use crate::skill::{SkillEffect, TriggerType};
     use crate::song::{Event, EventKind, LANES, Time};
 
     #[expect(clippy::integer_division, reason = "a coin flip")]
@@ -780,6 +828,45 @@ mod tests {
             assert_eq!((misses.activations, misses.accessory_activations), (0, n), "{clock:?}");
             assert_eq!(misses.skill, u64::from(n) * 9000, "{clock:?}: acc can now activate");
         }
+    }
+
+    #[test]
+    fn check_scorers_only_branchlessness() {
+        const CHANCES: [Rate; 5] = [0, 1, FLIP, ALWAYS - 1, ALWAYS];
+        const EFFECTS: [SkillEffect; 2] = [SkillEffect::Scorer, SkillEffect::Healer];
+        let mut rng = Rng::new(11, Rng::SKILLS);
+        let mut pick = |n: usize| rng.below(u32::try_from(n).expect("small")) as usize;
+        let mut landings = [0; 2];
+        for seed in 315..1021 {
+            let mut scoring = Scoring::flat(0);
+            for (skill, accessory) in scoring.skills.iter_mut().zip(&mut scoring.accessories) {
+                *skill = Skill {
+                    effect: EFFECTS[pick(2)],
+                    ..scorer(1, CHANCES[pick(5)], u32::try_from(pick(5000)).expect("small"))
+                };
+                *accessory = AccessorySkill {
+                    effect: EFFECTS[pick(2)],
+                    ..worn(CHANCES[pick(5)], u32::try_from(pick(5000)).expect("small"))
+                };
+            }
+            let mut rngs = [Rng::new(seed, Rng::SKILLS), Rng::new(seed, Rng::SKILLS)];
+            let mut outs = [Outcome::default(); 2];
+            for _ in 0..8 {
+                let mask = u16::try_from(pick(1 << LANES)).expect("nine lanes");
+                let [free, branchy] = &mut rngs;
+                let [out, want] = &mut outs;
+                let now = Time(0);
+                let landed = fire::<true, true, _>(mask, now, &scoring, free, out, &mut Instant);
+                let wanted =
+                    fire::<true, false, _>(mask, now, &scoring, branchy, want, &mut Instant);
+                assert_eq!(landed, wanted, "seed {seed} mask {mask:#b}");
+                assert_eq!(out, want, "seed {seed} mask {mask:#b}");
+                assert_eq!(free, branchy, "seed {seed} mask {mask:#b}: not here");
+            }
+            landings[0] += outs[0].activations;
+            landings[1] += outs[0].accessory_activations;
+        }
+        assert!(landings.iter().all(|&n| n > 1000), "{landings:?}");
     }
 
     #[test]
