@@ -5,7 +5,7 @@ members = ["bench", "bindings", "deck", "preprocess", "simulator"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.100"  # For the record my Rust is on 1.100.1 and I have no intention of maintaining
+rust-version = "1.101"  # For the record my Rust is on 1.101.0 and I have no intention of maintaining
                         # older versions if a useful new feature gets stabilized. This is just the minimal version
                         # that rust msrv reports for the time being.
 
@@ -42,6 +42,7 @@ strip = false
 [profile.wasm]
 inherits = "release"
 strip = "debuginfo"
+trim-paths = "object"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
@@ -84,3 +85,8 @@ non_ascii_literal = "allow"            # μ's
 std_instead_of_alloc = "allow" # Using HashMap and BTreeMap in preprocessor.
 unneeded_field_pattern = "allow" # Contradicts `rest_pattern_accessible_field`
 inline_always = "allow"
+must_use_without_reason = "allow" # I was so happy when I upgraded to 1.101.0 and saw over 200 new clippy warnings.
+                                  # Unfortunately, every single one was just this and I ain't got the time to fix them all.
+                                  # oh, this is a restriction lint. Yeah, will probably just leave this off.
+                                  # tbh I've even considered turning must_use_candidate off too (which is pedantic) since I feel like there's
+                                  # plenty of times when it's unidiomatic to use.

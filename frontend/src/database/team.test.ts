@@ -56,7 +56,7 @@ test('team refuses invalid lanes and deck entries and accs and sis', () => {
     const deck = deckOf(1)
     const team = new Team()
     for (const lane of [9, -1, 65536, 0.5, NaN]) {
-        throws(() => team.equip_card(deck, lane, 0), /no such lane/, String(lane))
+        throws(() => team.equip_card(deck, lane, 0), /invalid lane/, String(lane))
         throws(() => team.swap(0, lane), /no such lane/, String(lane))
         throws(() => team.clear(lane), /no such lane/, String(lane))
         throws(() => team.card_choices(deck, lane), /no such lane/, String(lane))
