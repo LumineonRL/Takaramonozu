@@ -511,8 +511,8 @@ impl Team {
         self.0.drop_missing(&deck.0);
     }
 
-    /// If a change is made on the front end where say, you have a `team` and there's `cards` on that team, with
-    /// `accs` and `sis` equipped to that `card`. Then say an edit was made to that `Deck` and the `card was removed.
+    /// If a change is made on the front end where say, you have a `team` and there's `card`s on that team, with
+    /// `accs` and `sis` equipped to that `card`. Then say an edit was made to that `Deck` and the `card` was removed.
     /// This is for removing whatever becomes invalid (in this case, the `accs` and `sis` on the now removed `card`)
     /// Just an example. Other changes can cause this to happen, like accessory level being decreased, sis capacity changing, etc.
     pub fn refit(
@@ -537,7 +537,10 @@ impl Team {
 
     /// # Errors
     /// invalid lane
-    #[expect(clippy::too_many_arguments, reason = "can't fit `Context` into js and don't intend to refactor.")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "can't fit `Context` into js and don't intend to refactor."
+    )]
     pub fn accessory_choices(
         &self,
         deck: &Deck,
@@ -555,7 +558,10 @@ impl Team {
 
     /// # Errors
     /// invalid lane, empty lane, invalid entry, in another lane, restricted
-    #[expect(clippy::too_many_arguments, reason = "can't fit `Context` into js and don't intend to refactor.")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "can't fit `Context` into js and don't intend to refactor."
+    )]
     pub fn equip_accessory(
         &mut self,
         deck: &Deck,
@@ -580,7 +586,10 @@ impl Team {
 
     /// # Errors
     /// invalid lane
-    #[expect(clippy::too_many_arguments, reason = "can't fit `Context` into js and don't intend to refactor.")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "can't fit `Context` into js and don't intend to refactor."
+    )]
     pub fn sis_choices(
         &self,
         deck: &Deck,
@@ -598,7 +607,10 @@ impl Team {
 
     /// # Errors
     /// invalid lane, empty lane, invalid entry, in use, duplicate, restricted, no room
-    #[expect(clippy::too_many_arguments, reason = "can't fit `Context` into js and don't intend to refactor.")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "can't fit `Context` into js and don't intend to refactor."
+    )]
     pub fn equip_sis(
         &mut self,
         deck: &Deck,
