@@ -26,7 +26,7 @@ watch([() => props.deck, () => props.entries], ([deck], [previous]) => {
 })
 
 const byEntry = computed(() => new Map(props.entries.map((entry) => [entry.id, entry])))
-const members = computed(() => lanes.value.map((id) => (id === null ? undefined : byEntry.value.get(id))))
+const members = computed(() => lanes.value.map((lane) => (lane ? byEntry.value.get(lane.card) : undefined)))
 const filled = computed(() => selected.value !== undefined && lanes.value[selected.value] !== null)
 const choices = computed(() => {
     if (selected.value === undefined || filled.value) {

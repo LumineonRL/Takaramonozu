@@ -418,6 +418,35 @@ impl Team {
             }
         }
     }
+
+    pub fn strip_accessories(&mut self) {
+        for slot in self.slots.iter_mut().flatten() {
+            slot.accessory = None;
+        }
+    }
+
+    pub fn strip_sis(&mut self) {
+        for slot in self.slots.iter_mut().flatten() {
+            slot.sis = [None; MAX_SIS_PER_CARD];
+        }
+    }
+
+    /// I wrote a long comment for this in `bindings/lib.rs`.
+    /// tldr, takes off everything that stopped being legal after an inventory edit
+    pub fn refit(&mut self, ctx: Context) {
+        self.drop_missing(ctx.deck);
+        let worn = *self;
+        self.strip_accessories();
+        self.strip_sis();
+        for (lane, slot) in worn.lanes() {
+            if let Some(acc) = slot.accessory {
+                _ = self.equip_accessory(lane, acc, ctx);
+            }
+            for sis in slot.sis() {
+                _ = self.equip_sis(lane, sis, ctx);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -676,6 +705,60 @@ mod tests {
         // The next card added takes the id `a` had.
         assert_eq!(f.card(true, 8), a);
         assert_eq!(team.slot(0), None);
+    }
+
+    #[test]
+    fn check_refit() {
+        let mut f = fixture();
+        let (a, b, gone) = (f.card(true, 8), f.card(true, 8), f.card(true, 8));
+        let (kept, sold) = (f.acc(AccessoryId(7)), f.acc(AccessoryId(11)));
+        let (big, petit, kiss) = (f.owns(SisId(15)), f.owns(SisId(11)), f.owns(SisId(7)));
+        let lost = f.owns(SisId(7));
+        let mut team = Team::default();
+        for (lane, card) in [a, b, gone].into_iter().enumerate() {
+            team.equip_card(lane, card, f.ctx()).unwrap();
+        }
+        team.equip_accessory(0, kept, f.ctx()).unwrap();
+        team.equip_accessory(1, sold, f.ctx()).unwrap();
+        for sis in [big, petit, kiss] {
+            team.equip_sis(0, sis, f.ctx()).unwrap();
+        }
+        team.equip_sis(1, lost, f.ctx()).unwrap();
+
+        let before = team;
+        team.refit(f.ctx());
+        assert_eq!(team, before, "nothing changed");
+
+        f.deck.edit(&f.cards, a, true, 1, 5, 100).unwrap().unwrap();
+        f.deck.remove(gone).unwrap();
+        f.accessories.remove(sold).unwrap();
+        f.inventory.remove(lost).unwrap();
+        team.refit(f.ctx());
+
+        assert_eq!(team.lanes().map(|(lane, _)| lane).collect::<Vec<_>>(), [0, 1]);
+        let [first, second] = [0, 1].map(|lane| team.slot(lane).unwrap());
+        assert_eq!(first.accessory(), Some(kept));
+        assert_eq!(first.sis().collect::<Vec<_>>(), [big, kiss]);
+        assert_eq!((second.accessory(), second.sis().count()), (None, 0));
+
+        assert_eq!((f.acc(AccessoryId(11)), f.owns(SisId(7))), (sold, lost));
+        assert_eq!(team.slot(1), Some(second));
+    }
+
+    #[test]
+    fn check_strip() {
+        let mut f = fixture();
+        let (card, acc, kiss) = (f.card(true, 8), f.acc(AccessoryId(7)), f.owns(SisId(7)));
+        let mut team = Team::default();
+        team.equip_card(3, card, f.ctx()).unwrap();
+        team.equip_accessory(3, acc, f.ctx()).unwrap();
+        team.equip_sis(3, kiss, f.ctx()).unwrap();
+
+        team.strip_accessories();
+        let slot = team.slot(3).unwrap();
+        assert_eq!((slot.card(), slot.accessory(), slot.sis().count()), (card, None, 1));
+        team.strip_sis();
+        assert_eq!(team.slot(3), Some(TeamSlot::new(card)));
     }
 
     #[test]

@@ -7,7 +7,7 @@ use deck::card::{self, Choices, Gallery, MAX_GALLERY, Problem, Repair};
 use deck::manager::{Entry, EntryId, Loaded, MAX_NAME_CHARS, Manager, Name, Repairs};
 use deck::sis::{self, Problem as SisProblem};
 use deck::skill_level;
-use deck::team::{self, LANES, Problem as TeamProblem};
+use deck::team::{self, Context, LANES, Problem as TeamProblem, TeamSlot};
 use rkyv::rancor;
 use rkyv::util::AlignedVec;
 use serde::Serialize;
@@ -473,8 +473,8 @@ impl Team {
     /// # Errors
     /// `Deck::to_json`.
     pub fn lanes(&self) -> Result<String, JsError> {
-        let lanes: [Option<usize>; LANES] =
-            core::array::from_fn(|lane| self.0.slot(lane).map(|slot| slot.card().index()));
+        let lanes: [Option<Lane>; LANES] =
+            core::array::from_fn(|lane| self.0.slot(lane).map(Lane::from));
         Ok(serde_json::to_string(&lanes)?)
     }
 
@@ -506,9 +506,155 @@ impl Team {
     }
 
     /// Clear lanes with cards deleted from the deck.
-    /// Will need to replicate or reuse for accs and SIS too.
+    /// `refit` does the same for accs and SIS too, once they've loaded.
     pub fn drop_missing(&mut self, deck: &Deck) {
         self.0.drop_missing(&deck.0);
+    }
+
+    /// If a change is made on the front end where say, you have a `team` and there's `cards` on that team, with
+    /// `accs` and `sis` equipped to that `card`. Then say an edit was made to that `Deck` and the `card was removed.
+    /// This is for removing whatever becomes invalid (in this case, the `accs` and `sis` on the now removed `card`)
+    /// Just an example. Other changes can cause this to happen, like accessory level being decreased, sis capacity changing, etc.
+    pub fn refit(
+        &mut self,
+        deck: &Deck,
+        cards: &Cards,
+        accessories: &AccessoryInventory,
+        acc_db: &Accessories,
+        sis: &SisInventory,
+        sis_db: &Sis,
+    ) {
+        self.0.refit(context(deck, cards, accessories, acc_db, sis, sis_db));
+    }
+
+    pub fn strip_accessories(&mut self) {
+        self.0.strip_accessories();
+    }
+
+    pub fn strip_sis(&mut self) {
+        self.0.strip_sis();
+    }
+
+    /// # Errors
+    /// invalid lane
+    #[expect(clippy::too_many_arguments, reason = "can't fit `Context` into js and don't intend to refactor.")]
+    pub fn accessory_choices(
+        &self,
+        deck: &Deck,
+        cards: &Cards,
+        accessories: &AccessoryInventory,
+        acc_db: &Accessories,
+        sis: &SisInventory,
+        sis_db: &Sis,
+        lane: f64,
+    ) -> Result<Vec<usize>, JsError> {
+        let ctx = context(deck, cards, accessories, acc_db, sis, sis_db);
+        let choices = self.0.accessory_choices(lane_index(lane)?, ctx);
+        Ok(choices.map(EntryId::index).collect())
+    }
+
+    /// # Errors
+    /// invalid lane, empty lane, invalid entry, in another lane, restricted
+    #[expect(clippy::too_many_arguments, reason = "can't fit `Context` into js and don't intend to refactor.")]
+    pub fn equip_accessory(
+        &mut self,
+        deck: &Deck,
+        cards: &Cards,
+        accessories: &AccessoryInventory,
+        acc_db: &Accessories,
+        sis: &SisInventory,
+        sis_db: &Sis,
+        lane: f64,
+        entry: f64,
+    ) -> Result<(), JsError> {
+        let ctx = context(deck, cards, accessories, acc_db, sis, sis_db);
+        let id = entry_id(entry).ok_or_else(invalid_entry)?;
+        self.0.equip_accessory(lane_index(lane)?, id, ctx).map_err(refused)
+    }
+
+    /// # Errors
+    /// invalid lane, empty lane, no accessory
+    pub fn unequip_accessory(&mut self, lane: f64) -> Result<(), JsError> {
+        self.0.unequip_accessory(lane_index(lane)?).map_err(refused)
+    }
+
+    /// # Errors
+    /// invalid lane
+    #[expect(clippy::too_many_arguments, reason = "can't fit `Context` into js and don't intend to refactor.")]
+    pub fn sis_choices(
+        &self,
+        deck: &Deck,
+        cards: &Cards,
+        accessories: &AccessoryInventory,
+        acc_db: &Accessories,
+        sis: &SisInventory,
+        sis_db: &Sis,
+        lane: f64,
+    ) -> Result<Vec<usize>, JsError> {
+        let ctx = context(deck, cards, accessories, acc_db, sis, sis_db);
+        let choices = self.0.sis_choices(lane_index(lane)?, ctx);
+        Ok(choices.map(EntryId::index).collect())
+    }
+
+    /// # Errors
+    /// invalid lane, empty lane, invalid entry, in use, duplicate, restricted, no room
+    #[expect(clippy::too_many_arguments, reason = "can't fit `Context` into js and don't intend to refactor.")]
+    pub fn equip_sis(
+        &mut self,
+        deck: &Deck,
+        cards: &Cards,
+        accessories: &AccessoryInventory,
+        acc_db: &Accessories,
+        sis: &SisInventory,
+        sis_db: &Sis,
+        lane: f64,
+        entry: f64,
+    ) -> Result<(), JsError> {
+        let ctx = context(deck, cards, accessories, acc_db, sis, sis_db);
+        let id = entry_id(entry).ok_or_else(invalid_entry)?;
+        self.0.equip_sis(lane_index(lane)?, id, ctx).map_err(refused)
+    }
+
+    /// # Errors
+    /// invalid lane, empty lane, not on this card
+    pub fn unequip_sis(&mut self, lane: f64, entry: f64) -> Result<(), JsError> {
+        let id = entry_id(entry).ok_or_else(invalid_entry)?;
+        self.0.unequip_sis(lane_index(lane)?, id).map_err(refused)
+    }
+}
+
+#[derive(Serialize)]
+struct Lane {
+    card: usize,
+    accessory: Option<usize>,
+    sis: Vec<usize>,
+}
+
+impl From<TeamSlot> for Lane {
+    fn from(slot: TeamSlot) -> Self {
+        Self {
+            card: slot.card().index(),
+            accessory: slot.accessory().map(EntryId::index),
+            sis: slot.sis().map(EntryId::index).collect(),
+        }
+    }
+}
+
+const fn context<'a>(
+    deck: &'a Deck,
+    cards: &'a Cards,
+    accessories: &'a AccessoryInventory,
+    acc_db: &'a Accessories,
+    sis: &'a SisInventory,
+    sis_db: &'a Sis,
+) -> Context<'a> {
+    Context {
+        deck: &deck.0,
+        accessories: &accessories.0,
+        inventory: &sis.0,
+        cards: &cards.0,
+        acc_db: &acc_db.0,
+        sis_db: &sis_db.0,
     }
 }
 
