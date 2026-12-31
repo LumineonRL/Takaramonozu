@@ -8,6 +8,7 @@ import type { CardRow } from '../database/cards'
 import type { DeckRow } from '../database/db'
 import {
     byRestriction,
+    groupChoices,
     membersOf,
     readLanes,
     type AccessoryStock,
@@ -43,16 +44,21 @@ watch(
     [
         () => props.deck,
         () => props.accessories?.inventory,
+        () => props.sis?.inventory,
         () => props.entries,
         () => props.accessories?.entries,
+        () => props.sis?.entries,
     ],
-    ([deck, accessories], [oldDeck, oldAccessories]) => {
+    ([deck, accessories, sis], [oldDeck, oldAccessories, oldSis]) => {
         if (deck !== oldDeck) {
             team.free()
             team = new Team()
         }
         if (accessories !== oldAccessories) {
             team.strip_accessories()
+        }
+        if (sis !== oldSis) {
+            team.strip_sis()
         }
         if (ctx.value) {
             team.refit(...ctx.value)
@@ -63,7 +69,7 @@ watch(
     },
 )
 
-const members = computed(() => membersOf(lanes.value, props.entries, props.accessories))
+const members = computed(() => membersOf(lanes.value, props.entries, props.accessories, props.sis))
 const member = computed(() => (selected.value === undefined ? undefined : members.value[selected.value]))
 const choices = computed(() => {
     if (selected.value === undefined || member.value) {
@@ -80,6 +86,11 @@ const accessoryChoices = computed(() => {
     const free = props.accessories.entries.filter((entry) => ids.has(entry.id))
     return byRestriction(free, props.accessories.byId, member.value.entry.card_id)
 })
+const sisChoices = computed(() =>
+    selected.value === undefined || !member.value || !ctx.value || !props.sis
+        ? []
+        : groupChoices(team.sis_choices(...ctx.value, selected.value), props.sis.entries),
+)
 
 function change(apply: (lane: number) => void) {
     if (selected.value !== undefined) {
@@ -116,12 +127,16 @@ function move(direction: -1 | 1) {
                     <button type="button" aria-label="Move right" :disabled="selected === lanes.length - 1" @click="move(1)">►</button>
                 </div>
                 <MemberEditor
-                    v-if="ctx && accessories"
+                    v-if="ctx && accessories && sis"
                     :member="member"
                     :accessories="accessories.byId"
                     :accessory-choices="accessoryChoices"
+                    :sis="sis.byId"
+                    :sis-choices="sisChoices"
                     @equip-accessory="(entry) => equip((lane, ctx) => team.equip_accessory(...ctx, lane, entry))"
                     @unequip-accessory="change((lane) => team.unequip_accessory(lane))"
+                    @equip-sis="(entry) => equip((lane, ctx) => team.equip_sis(...ctx, lane, entry))"
+                    @unequip-sis="(entry) => change((lane) => team.unequip_sis(lane, entry))"
                 />
                 <p v-else-if="loadError" role="alert">Accessories and SIS can't be equipped: {{ loadError }}</p>
                 <p v-else>Loading accessories and SIS…</p>
@@ -132,6 +147,7 @@ function move(direction: -1 | 1) {
                 :entries="choices"
                 :cards="cards"
                 verb="Pick"
+                @click.capture="(e: MouseEvent) => e.detail > 1 && e.stopPropagation()"
                 @pick="(entry) => change((lane) => team.equip_card(deck, lane, entry.id))"
             />
         </div>

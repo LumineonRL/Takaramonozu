@@ -4,7 +4,8 @@ import { test } from 'node:test'
 
 import type { AccessoryIndex } from './accessories.ts'
 import { readEntries } from './db.ts'
-import { byRestriction, membersOf, readLanes, type Context } from './team.ts'
+import { readSisEntries, type SisIndex } from './sis.ts'
+import { byRestriction, groupChoices, membersOf, readLanes, type Context } from './team.ts'
 import { Accessories, AccessoryInventory, Cards, Deck, initSync, Sis, SisInventory, Team } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
@@ -18,6 +19,7 @@ const sis = new Sis(read('archive/sis.rkyv'))
 const accessoryRows = new Map(
     (JSON.parse(read('archive/accessories-index.json').toString()) as AccessoryIndex).accessories.map((row) => [row.acc_id, row]),
 )
+const sisRows = new Map((JSON.parse(read('archive/sis-index.json').toString()) as SisIndex).sis.map((row) => [row.sis_id, row]))
 
 //** The below is for testing the `refit` functions.
 // It takes a Hanayo card ID, places a Hanayo accessory on her, the modifies the slot
@@ -194,18 +196,30 @@ test('strip and keep', () => {
 })
 
 test('lane matches card acc sis inventory', () => {
-    const { deck, team, ctx } = dressed(1, [[PENDANT, 3]], [])
+    const { deck, inv, team, ctx } = dressed(1, [[PENDANT, 3]], [PURE_VEIL, PURE_KISS, PURE_KISS])
     team.equip_accessory(...ctx, 0, 0)
+    team.equip_sis(...ctx, 0, 2)
+    team.equip_sis(...ctx, 0, 0)
     const accs = { entries: [{ id: 0, acc_id: PENDANT, skill_level: 3 }], byId: accessoryRows }
-    const [first, ...rest] = membersOf(readLanes(team), readEntries(deck), accs)
+    const [first, ...rest] = membersOf(readLanes(team), readEntries(deck), accs, { entries: readSisEntries(inv), byId: sisRows })
     equal(first!.entry.card_id, HANAYO)
     deepStrictEqual(first!.accessory, { id: 0, acc_id: PENDANT, skill_level: 3, name: 'UR Amethyst Pendant' })
+    deepStrictEqual(first!.sis.map(({ id, row }) => [id, row!.name]), [[2, 'Pure Kiss'], [0, 'Pure Veil']])
+    equal(first!.slotsUsed, 5)
     deepStrictEqual(rest, Array(8).fill(undefined))
-    deepStrictEqual(membersOf(readLanes(new Team()), [], null), Array(9).fill(undefined))
+    deepStrictEqual(membersOf(readLanes(new Team()), [], null, null), Array(9).fill(undefined))
 })
 
 test('accessory equipment filter', () => {
     const owned = [PENDANT, 66, TALISMAN, 20].map((acc_id, id) => ({ id, acc_id, skill_level: 8 }))
     const card = accessoryRows.get(TALISMAN)!.card_id!
     deepStrictEqual(byRestriction(owned, accessoryRows, card).map(({ id }) => id), [2, 1, 0, 3])
+})
+
+test('all copies of a given sis are treated the same', () => {
+    const entries = [
+        { sis_id: PURE_KISS!, entries: [0, 2, 5] },
+        { sis_id: PURE_VEIL!, entries: [1] },
+    ]
+    deepStrictEqual(groupChoices(Uint32Array.of(2, 5), entries), [{ sis_id: PURE_KISS, free: [2, 5] }])
 })

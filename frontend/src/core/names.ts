@@ -14,7 +14,10 @@ export function describeEntry(entry: DeckFileEntry, card: CardRow | undefined): 
     return `${card?.name ?? `#${entry.card_id}`}: ${form}${skill}, ${entry.sis_slots} SIS slots, level cap ${entry.cap_level}`
 }
 
-export function describeMember({ entry, accessory }: Member, card: CardRow | undefined): string {
-    const worn = accessory ? `; SL ${accessory.skill_level} ${accessory.name} equipped.` : ''
-    return describeEntry(entry, card) + worn
+export function describeMember({ entry, accessory, sis }: Member, card: CardRow | undefined): string {
+    const worn = sis.map(({ sis_id, row }) => row?.name ?? `#${sis_id}`)
+    if (accessory) {
+        worn.unshift(`SL ${accessory.skill_level} ${accessory.name}`)
+    }
+    return describeEntry(entry, card) + (worn.length > 0 ? `; ${worn.join(', ')} equipped.` : '')
 }

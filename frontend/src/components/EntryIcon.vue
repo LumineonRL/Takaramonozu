@@ -20,7 +20,9 @@ defineProps<{ entry: DeckFileEntry; card: CardRow | undefined; member?: Member }
             <span v-if="entry.cap_level !== 100" class="tag">{{ entry.cap_level }}</span>
             <span v-if="card?.effect" class="tag">{{ entry.skill_level }}</span>
         </span>
-        <span v-if="entry.sis_slots > 0" class="tag bottom" aria-hidden="true">{{ entry.sis_slots }} SIS</span>
+        <span v-if="entry.sis_slots > 0" class="tag bottom" aria-hidden="true">
+            <template v-if="member">{{ member.slotsUsed }}/</template>{{ entry.sis_slots }} SIS
+        </span>
     </span>
 </template>
 

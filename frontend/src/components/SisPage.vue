@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import LoadReport from './LoadReport.vue'
 import SisDialog from './SisDialog.vue'
+import SisEntries from './SisEntries.vue'
 import { sisIcon } from '../core/assets'
 import { download, exportInventory } from '../core/download'
 import { byName } from '../core/names'
@@ -48,7 +49,12 @@ const query = ref('')
 const found = computed(() => byName(rows.value ?? [], query.value))
 const entries = ref<SisEntryRow[]>([])
 const byId = computed(() => new Map(rows.value?.map((row) => [row.sis_id, row])))
-const owned = computed(() => entries.value.map((row) => ({ ...row, name: byId.value.get(row.sis_id)?.name ?? `#${row.sis_id}` })))
+const owned = computed(() =>
+    entries.value.map(({ sis_id, entries: { length } }) => {
+        const name = byId.value.get(sis_id)?.name ?? `#${sis_id}`
+        return { sis_id, name, title: `${name} × ${length}`, label: `Edit ${name}, ${length} owned`, tag: length }
+    }),
+)
 const counts = computed(() => new Map(entries.value.map((row) => [row.sis_id, row.entries.length])))
 const dialog = ref<{ sis_id: number; name: string; count: number }>()
 const dialogError = ref<string>()
@@ -214,19 +220,7 @@ async function importFile() {
                 <button type="button" @click="exportInventory(inventory, 'sis')">Export</button>
                 <button type="button" :disabled="readingFile || entries.length === 0" @click="clearing = true">Clear SIS</button>
             </div>
-            <ul v-if="owned.length" class="owned">
-                <li v-for="row in owned" :key="row.sis_id">
-                    <button
-                        type="button"
-                        :title="`${row.name} × ${row.entries.length}`"
-                        :aria-label="`Edit ${row.name}, ${row.entries.length} owned`"
-                        @click="open(row)"
-                    >
-                        <img :src="sisIcon(row.sis_id)" width="64" height="64" alt="" loading="lazy" />
-                        <span>{{ row.entries.length }}</span>
-                    </button>
-                </li>
-            </ul>
+            <SisEntries v-if="owned.length" class="owned" :tiles="owned" @pick="(i) => open(owned[i]!)" />
             <p v-else>Search below to add SIS.</p>
             <label>Search by name <input v-model="query" type="search" /></label>
             <p v-if="query.trim() && found.length === 0">No SIS match.</p>
@@ -286,39 +280,7 @@ ul {
     overflow-wrap: anywhere;
 }
 .owned {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    list-style: none;
-}
-.owned button {
-    display: block;
-    position: relative;
-    padding: 0;
-    font: inherit;
-    cursor: pointer;
-    background: none;
-    border: none;
-    border-radius: 50%;
-}
-.owned button:hover,
-.owned button:focus-visible {
-    outline: 3px solid #2a6fd6;
-    outline-offset: 1px;
-}
-.owned img {
-    display: block;
-}
-.owned span {
-    position: absolute;
-    top: 0;
-    right: 0;
-    padding: 0 3px;
-    font-size: 10px;
-    line-height: 12px;
-    color: #fff;
-    background: rgb(0 0 0 / 75%);
-    border-bottom-left-radius: 2px;
+    margin-top: 1em;
 }
 .save-error {
     position: sticky;
