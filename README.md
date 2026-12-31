@@ -39,6 +39,8 @@ That was not as brief as I wanted.
 
 # Benchmark Results
 
+These numbers are probably slightly out of date I'll rerun this soon but not now because there's a some other simulator behavior I want to change first, so new benchmarks pending.
+
 While this is being compared to another simulator, I want to make it clear that this repo is a complete rewrite from scratch as an entirely bespoke implementation. This was not "Hey Claude, take this typescript simulator and translate it to Rust. Also implement the things they didn't. Make no mistakes." Rather, Burrito's simulator served as both something for me to check when I was unsure on a specific mechanic, as well as being something to compare against to validate my results, which I attribute to why DIVERGENCES.md has as many entries as it does.
 
 Full suite:
