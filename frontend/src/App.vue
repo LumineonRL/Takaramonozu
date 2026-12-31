@@ -50,6 +50,9 @@ loadCardDb().then(
     (e: unknown) => (dbError.value = String(e)),
 )
 
+const accessoryPage = useTemplateRef('accessoryPage')
+const sisPage = useTemplateRef('sisPage')
+
 const entries = ref<DeckRow[]>([])
 const gallery = ref<number[]>([])
 const galleryError = ref<{ index: number; message: string }>()
@@ -303,8 +306,8 @@ async function importFile() {
             </button>
         </LoadReport>
         <div id="notices"></div>
-        <AccessoryPage :active="page === 'accessory'" />
-        <SisPage :active="page === 'sis'" />
+        <AccessoryPage ref="accessoryPage" :active="page === 'accessory'" />
+        <SisPage ref="sisPage" :active="page === 'sis'" />
         <div v-show="page === 'deck'">
             <section v-if="deck">
                 <div class="actions">
@@ -323,7 +326,16 @@ async function importFile() {
             </template>
             <p v-else>Loading cards…</p>
         </div>
-        <SimulatePage v-if="deck" v-show="page === 'simulate'" :deck="deck" :entries="entries" :cards="byId" />
+        <SimulatePage
+            v-if="deck && db"
+            v-show="page === 'simulate'"
+            :deck="deck"
+            :db="db"
+            :entries="entries"
+            :cards="byId"
+            :accessories="accessoryPage"
+            :sis="sisPage"
+        />
         <EntryDialog
             v-if="dialog"
             :key="dialog.entry ?? `add ${dialog.card.card_id}`"

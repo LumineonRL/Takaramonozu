@@ -2,7 +2,9 @@ import { deepStrictEqual, equal, throws } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import { readLanes, type Context } from './team.ts'
+import type { AccessoryIndex } from './accessories.ts'
+import { readEntries } from './db.ts'
+import { byRestriction, membersOf, readLanes, type Context } from './team.ts'
 import { Accessories, AccessoryInventory, Cards, Deck, initSync, Sis, SisInventory, Team } from '../wasm/bindings.js'
 
 const ROOT = new URL('../../../', import.meta.url)
@@ -13,6 +15,9 @@ initSync({ module: read('frontend/src/wasm/bindings_bg.wasm') })
 const cards = new Cards(read('archive/cards.rkyv'))
 const accessories = new Accessories(read('archive/accessories.rkyv'))
 const sis = new Sis(read('archive/sis.rkyv'))
+const accessoryRows = new Map(
+    (JSON.parse(read('archive/accessories-index.json').toString()) as AccessoryIndex).accessories.map((row) => [row.acc_id, row]),
+)
 
 //** The below is for testing the `refit` functions.
 // It takes a Hanayo card ID, places a Hanayo accessory on her, the modifies the slot
@@ -186,4 +191,21 @@ test('strip and keep', () => {
     deepStrictEqual(readLanes(team)[4], { card: 0, accessory: null, sis: [0] })
     team.strip_sis()
     deepStrictEqual(readLanes(team)[4], { card: 0, accessory: null, sis: [] })
+})
+
+test('lane matches card acc sis inventory', () => {
+    const { deck, team, ctx } = dressed(1, [[PENDANT, 3]], [])
+    team.equip_accessory(...ctx, 0, 0)
+    const accs = { entries: [{ id: 0, acc_id: PENDANT, skill_level: 3 }], byId: accessoryRows }
+    const [first, ...rest] = membersOf(readLanes(team), readEntries(deck), accs)
+    equal(first!.entry.card_id, HANAYO)
+    deepStrictEqual(first!.accessory, { id: 0, acc_id: PENDANT, skill_level: 3, name: 'UR Amethyst Pendant' })
+    deepStrictEqual(rest, Array(8).fill(undefined))
+    deepStrictEqual(membersOf(readLanes(new Team()), [], null), Array(9).fill(undefined))
+})
+
+test('accessory equipment filter', () => {
+    const owned = [PENDANT, 66, TALISMAN, 20].map((acc_id, id) => ({ id, acc_id, skill_level: 8 }))
+    const card = accessoryRows.get(TALISMAN)!.card_id!
+    deepStrictEqual(byRestriction(owned, accessoryRows, card).map(({ id }) => id), [2, 1, 0, 3])
 })

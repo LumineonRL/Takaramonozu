@@ -100,6 +100,8 @@ function remove() {
     }
 }
 
+defineExpose({ db, inventory, entries, byId, loadError })
+
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const count = (n: number) => (n === 1 ? '1 accessory' : `${n} accessories`)
 const fileInput = useTemplateRef('file')

@@ -2,26 +2,26 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import EntryIcon from './EntryIcon.vue'
-import { describeEntry } from '../core/names'
+import { describeMember } from '../core/names'
 import type { CardRow } from '../database/cards'
-import type { DeckRow } from '../database/db'
+import type { Member } from '../database/team'
 
-const props = defineProps<{ members: readonly (DeckRow | undefined)[]; cards: ReadonlyMap<number, CardRow> }>()
+const props = defineProps<{ members: readonly (Member | undefined)[]; cards: ReadonlyMap<number, CardRow> }>()
 const selected = defineModel<number>()
 
 const CENTER = 4
 const slots = computed(() =>
-    props.members.map((entry, lane) => {
-        const card = entry && props.cards.get(entry.card_id)
+    props.members.map((member, lane) => {
+        const card = member && props.cards.get(member.entry.card_id)
         const label = lane === CENTER ? 'Center' : `${lane + 1}`
-        return { entry, card, label, title: entry ? describeEntry(entry, card) : 'empty' }
+        return { member, card, label, title: member ? describeMember(member, card) : 'empty' }
     }),
 )
 </script>
 
 <template>
     <ol :class="{ picking: selected !== undefined }">
-        <li v-for="({ entry, card, label, title }, lane) in slots" :key="lane">
+        <li v-for="({ member, card, label, title }, lane) in slots" :key="lane">
             <button
                 type="button"
                 :title="title"
@@ -29,7 +29,7 @@ const slots = computed(() =>
                 :aria-pressed="selected === lane"
                 @click="selected = selected === lane ? undefined : lane"
             >
-                <EntryIcon v-if="entry" :entry="entry" :card="card" />
+                <EntryIcon v-if="member" :entry="member.entry" :card="card" :member="member" />
             </button>
             <span aria-hidden="true">{{ label }}</span>
         </li>

@@ -72,6 +72,8 @@ function save(quantity: number) {
     }
 }
 
+defineExpose({ db, inventory, entries, byId, loadError })
+
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const fileInput = useTemplateRef('file')
 const readingFile = ref(false)

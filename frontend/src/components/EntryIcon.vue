@@ -1,15 +1,21 @@
 <script setup lang="ts">
 import CardIcon from './CardIcon.vue'
+import { accessoryIcon } from '../core/assets'
 import type { CardRow } from '../database/cards'
 import type { DeckFileEntry } from '../database/db'
+import type { Member } from '../database/team'
 
-defineProps<{ entry: DeckFileEntry; card: CardRow | undefined }>()
+defineProps<{ entry: DeckFileEntry; card: CardRow | undefined; member?: Member }>()
 </script>
 
 <template>
     <span class="entry">
         <CardIcon v-if="card" :card="card" :idolized="entry.idolized" />
         <span v-else class="missing">#{{ entry.card_id }}</span>
+        <template v-if="member?.accessory">
+            <img class="accessory" :src="accessoryIcon(member.accessory.acc_id)" alt="" />
+            <span class="tag level" aria-hidden="true">{{ member.accessory.skill_level }}</span>
+        </template>
         <span class="corner" aria-hidden="true">
             <span v-if="entry.cap_level !== 100" class="tag">{{ entry.cap_level }}</span>
             <span v-if="card?.effect" class="tag">{{ entry.skill_level }}</span>
@@ -30,6 +36,19 @@ defineProps<{ entry: DeckFileEntry; card: CardRow | undefined }>()
     place-items: center;
     width: 100%;
     height: 100%;
+}
+.accessory,
+.level {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+.accessory {
+    width: 24px;
+    height: 24px;
+}
+.level {
+    border-bottom-right-radius: 2px;
 }
 .corner {
     position: absolute;

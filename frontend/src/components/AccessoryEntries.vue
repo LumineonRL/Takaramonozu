@@ -3,7 +3,10 @@ import { computed } from 'vue'
 import { accessoryIcon } from '../core/assets'
 import type { AccessoryEntryRow, AccessoryRow } from '../database/accessories'
 
-const props = defineProps<{ entries: readonly AccessoryEntryRow[]; accessories: ReadonlyMap<number, AccessoryRow> }>()
+const props = withDefaults(
+    defineProps<{ entries: readonly AccessoryEntryRow[]; accessories: ReadonlyMap<number, AccessoryRow>; verb?: string }>(),
+    { verb: 'Edit' },
+)
 const emit = defineEmits<{ pick: [entry: AccessoryEntryRow] }>()
 
 const tiles = computed(() =>
@@ -17,7 +20,7 @@ const tiles = computed(() =>
 <template>
     <ul>
         <li v-for="{ entry, title } in tiles" :key="entry.id">
-            <button type="button" :title="title" :aria-label="`Edit ${title}`" @click="emit('pick', entry)">
+            <button type="button" :title="title" :aria-label="`${verb} ${title}`" @click="emit('pick', entry)">
                 <img :src="accessoryIcon(entry.acc_id)" alt="" loading="lazy" />
                 <span class="corner" aria-hidden="true">
                     <span class="tag">{{ entry.skill_level }}</span>
