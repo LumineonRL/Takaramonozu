@@ -111,8 +111,8 @@ pub struct CardMeta {
 }
 
 /// A `Guest` is exactly this with no card attached.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Archive, Serialize, Deserialize)]
+#[rkyv(compare(PartialEq))]
 pub struct LeaderSkill {
     /// The stat that receives the boost.
     pub attribute: Attribute,
@@ -197,7 +197,7 @@ pub struct CardDb {
 
 impl Kind for CardDb {
     const MAGIC: [u8; 8] = *b"LLSIFCDB";
-    const VERSION: u32 = 13;
+    const VERSION: u32 = 14;
 }
 
 impl CardDb {
@@ -232,7 +232,7 @@ impl CardDb {
     }
 }
 
-portable!(CardId, LeaderId, LeaderTargetId, LeaderExtra, LeaderSkill, Card);
+portable!(CardId, LeaderId, LeaderTargetId, LeaderExtra, Card);
 
 #[cfg(test)]
 mod tests {
