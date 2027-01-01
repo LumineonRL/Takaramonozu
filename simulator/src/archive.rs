@@ -12,6 +12,7 @@
 // https://doc.rust-lang.org/nomicon/phantom-data.html
 
 use core::marker::PhantomData;
+use core::num::{NonZeroU8, NonZeroU16};
 use core::ops::Deref;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -144,12 +145,75 @@ impl<T: Archive + Kind, B: Deref<Target = [u8]>> Mapped<T, B> {
     }
 }
 
+/// "Defines" (see what I did there?) what field of a `portable!` type has to be.
+///
+/// # Safety
+/// Every byte gets initialized for every single value.
+/// No pointers or cells or anything of that nature.
+/// No `usize` so shouldn't be any layout shenannigans.
+pub(crate) unsafe trait Defined {}
+
+macro_rules! defined {
+    ($($t:ty),+) => {$(
+        // SAFETY: int
+        unsafe impl Defined for $t {}
+    )+};
+}
+
+defined!(u8, u16, u32, u128, NonZeroU8, NonZeroU16);
+
+// SAFETY: no padding in arrays
+unsafe impl<T: Defined, const N: usize> Defined for [T; N] {}
+
+/// Size of the field that `_get` returns.
+pub(crate) const fn field_size<T, F>(_get: fn(&T) -> &F) -> usize
+where
+    F: Defined,
+{
+    size_of::<F>()
+}
+
 /// Basically says "this type's bytes in the archive are exactly its bytes in memory".
 /// Note that types must be `Copy` or else boom.
+///
+/// # Safety
+/// Structs are `repr(C)` or `repr(transparent)` and enums are `repr(u8)`.
 macro_rules! portable {
-    ($($t:ty),+ $(,)?) => {$(
-        // SAFETY: repr(C) or repr(transparent) over integers and repr(u8)
-        // enums, with no padding and no pointer.
+    (@check $t:ident) => {
+        const _: fn($t) -> u8 = |fieldless| fieldless as u8;
+        const _: () =
+            assert!(size_of::<$t>() == 1, concat!("`", stringify!($t), "` not `repr(u8)`"));
+    };
+
+    (@check $t:ident { $($field:tt),+ }) => {
+        const _: () = {
+            let mut end = 0;
+            $(
+                assert!(
+                    core::mem::offset_of!($t, $field) == end,
+                    concat!(
+                        "`",
+                        stringify!($t),
+                        "`: padding before `",
+                        stringify!($field),
+                        "`, or a field is unlisted or out of order"
+                    )
+                );
+                end += $crate::archive::field_size(|t: &$t| &t.$field);
+            )+
+            assert!(
+                end == size_of::<$t>(),
+                concat!("`", stringify!($t), "`: padding at the end, or a field is unlisted")
+            );
+        };
+    };
+
+    (unsafe { $($t:ident $({ $($field:tt),+ })?),+ $(,)? }) => {$(
+        $crate::archive::portable!(@check $t $({ $($field),+ })?);
+
+        // SAFETY: checked above. and the caller pinky-promises the repr.
+        unsafe impl $crate::archive::Defined for $t {}
+        // SAFETY: same as above
         unsafe impl rkyv::Portable for $t {}
         // SAFETY: same as above
         unsafe impl rkyv::traits::NoUndef for $t {}
@@ -334,10 +398,10 @@ mod tests {
         let path = path::<CardDb>("rewrite");
         write(&path, &old).expect("write");
 
-        // SAFETY: `write` made this file, Rewrite replaces it.
+        // SAFETY: `write` made the file, rewrite replaces it.
         let before: Mapped<CardDb> = unsafe { Mapped::open(&path) }.expect("open");
         write(&path, &new).expect("rewrite");
-        // SAFETY: `write` made this file. Nothing modifies it.
+        // SAFETY: `write` made the file, nothing changes it.
         let after: Mapped<CardDb> = unsafe { Mapped::open(&path) }.expect("reopen");
         assert!(before.root() == &old, "rewrote open archive");
         assert!(after.root() == &new, "where did the rewrite go");
@@ -352,8 +416,10 @@ mod tests {
         let db = built();
         let path = path::<CardDb>("from-bytes");
         write(&path, &db).expect("write");
-        let mut bytes = vec![0; 1];
-        bytes.extend(std::fs::read(&path).expect("read back"));
+        // Since `Vec<u8>` could potentially start anywhere one pad byte might not be enough to make it odd.
+        let mut bytes: AlignedVec = AlignedVec::new();
+        bytes.push(0);
+        bytes.extend_from_slice(&std::fs::read(&path).expect("read back"));
         std::fs::remove_file(&path).expect("cleanup");
 
         let odd = bytes.get(1..).expect("one pad byte");

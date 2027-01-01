@@ -247,7 +247,8 @@ impl Stats {
     }
 }
 
-portable!(Attribute, Rarity, CharacterId, CharacterSet, Stats);
+// SAFETY: enums are repr(u8). structs are repr(transparent)
+portable!(unsafe { Attribute, Rarity, CharacterId { 0 }, CharacterSet { 0 }, Stats { 0 } });
 
 #[cfg(test)]
 mod tests {

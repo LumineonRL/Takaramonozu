@@ -232,7 +232,14 @@ impl CardDb {
     }
 }
 
-portable!(CardId, LeaderId, LeaderTargetId, LeaderExtra, Card);
+// SAFETY: Everything is either repr(C) or repr(transparent)
+portable!(unsafe {
+    CardId { 0 },
+    LeaderId { 0 },
+    LeaderTargetId { 0 },
+    LeaderExtra { attribute, target, value },
+    Card { stats, skill, leader, character, attribute },
+});
 
 #[cfg(test)]
 mod tests {

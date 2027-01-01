@@ -353,7 +353,15 @@ impl SongDb {
     }
 }
 
-portable!(SongIdx, ChartIdx, Time, Difficulty, Event, Chart);
+// SAFETY: Enum is repr(u8), Structs are repr(C) or repr(transparent)
+portable!(unsafe {
+    SongIdx { 0 },
+    ChartIdx { 0 },
+    Time { 0 },
+    Difficulty,
+    Event { 0 },
+    Chart { start, len, song, difficulty, _pad },
+});
 
 #[cfg(test)]
 mod tests {

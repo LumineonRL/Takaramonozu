@@ -257,7 +257,15 @@ impl AccessoryDb {
     }
 }
 
-portable!(AccessoryId, AccessoryIdx, AccessorySkillId, StatsId, Accessory, AccessorySkillDef);
+// SAFETY: everything is either repr(C) or repr(transparent)
+portable!(unsafe {
+    AccessoryId { 0 },
+    AccessoryIdx { 0 },
+    AccessorySkillId { 0 },
+    StatsId { 0 },
+    Accessory { skill, stats },
+    AccessorySkillDef { effect, target, threshold, rows, payload, trigger },
+});
 
 #[cfg(test)]
 mod tests {

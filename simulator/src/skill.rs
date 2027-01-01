@@ -15,7 +15,7 @@ use core::num::{NonZeroU8, NonZeroU16};
 
 use rkyv::{Archive, Deserialize, Serialize};
 
-use crate::archive::{portable, row_index};
+use crate::archive::{Defined, portable, row_index};
 use crate::scalar::{Centi, CharacterSet, Ms, Pct};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -293,4 +293,17 @@ impl SkillRows for ArchivedSkillArena {
     }
 }
 
-portable!(SkillEffect, TriggerType, TargetId, SkillId, Trigger, SkillDef);
+// SAFETY: All valid `NonZero` states and `None` are covered
+unsafe impl Defined for Option<TargetId> {}
+// SAFETY: same as above
+unsafe impl Defined for Option<SkillId> {}
+
+// SAFETY: Enums are repr(u8), structs are repr(C) or repr(transparent)
+portable!(unsafe {
+    SkillEffect,
+    TriggerType,
+    TargetId { 0 },
+    SkillId { 0 },
+    Trigger { threshold, chance, _pad },
+    SkillDef { effect, trigger_type, target, rows, payload, trigger },
+});

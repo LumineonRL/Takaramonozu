@@ -138,7 +138,13 @@ impl SisDb {
     }
 }
 
-portable!(SisId, SisIdx, SisEffect, Sis);
+// SAFETY: Enum is repr(u8), structs are repr(C) or repr(transparent)
+portable!(unsafe {
+    SisId { 0 },
+    SisIdx { 0 },
+    SisEffect,
+    Sis { value, restriction, group, effect, attribute, slots, _pad },
+});
 
 #[cfg(test)]
 mod tests {
@@ -172,7 +178,7 @@ mod tests {
         write(&path, &db).expect("write");
         // SAFETY: `write` just produced this file and nothing else touches it.
         let mapped: Mapped<SisDb> = unsafe { Mapped::open(&path) }.expect("open");
-        // `SisDb` has no `Debug`, so this cannot be `assert_eq!`.
+        // `SisDb` doesn't have `Debug`, so this can't be `assert_eq!`.
         assert!(mapped.root() == &db, "the archive is not the database it was built from");
 
         drop(mapped);
