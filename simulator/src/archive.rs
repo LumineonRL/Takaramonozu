@@ -13,7 +13,7 @@
 
 use core::marker::PhantomData;
 use core::ops::Deref;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -52,6 +52,7 @@ where
 }
 
 /// Serializes `value` into `path` after the `header`.
+/// Replaces an old file instead of modifying it since something might have it mapped.
 ///
 /// # Errors
 /// Can't write file for whatever reason.
@@ -62,9 +63,13 @@ where
 {
     let body = rkyv::to_bytes::<rancor::Error>(value).map_err(io::Error::other)?;
     let len = u32::try_from(body.len()).map_err(io::Error::other)?;
-    let mut file = File::create(path)?;
+    // Can't rename across file systems so uses the same folder..
+    // pid in case two writters share the same temp file.
+    let temp = path.with_added_extension(format!("{}.tmp", std::process::id()));
+    let mut file = File::create(&temp)?;
     file.write_all(&header::<T>(len))?;
-    file.write_all(&body)
+    file.write_all(&body)?;
+    fs::rename(&temp, path)
 }
 
 /// Originally this only took a mmap. But in order to get this to work with wasm,
@@ -98,7 +103,7 @@ impl<T: Archive + Kind> Mapped<T> {
     /// Header is wrong / denied
     ///
     /// # Safety
-    /// The file must not be modified while it's mapped.
+    /// The file must not be modified while it's mapped. Just kidding, `write` is fine since it makes a new file.
     /// The file must be an archive produced by `write`.
     pub unsafe fn open(path: &Path) -> io::Result<Self> {
         let file = File::open(path)?;
@@ -318,6 +323,26 @@ mod tests {
         assert!(mapped.root() == &db, "the archive is not the database it was built from");
 
         drop(mapped);
+        std::fs::remove_file(&path).expect("cleanup");
+    }
+
+    #[test]
+    fn check_overwrite_doesnt_modify_open_archive() {
+        let old = built();
+        let mut new = built();
+        new.cards[0].stats[0] = Stats([7, 8, 9]);
+        let path = path::<CardDb>("rewrite");
+        write(&path, &old).expect("write");
+
+        // SAFETY: `write` made this file, Rewrite replaces it.
+        let before: Mapped<CardDb> = unsafe { Mapped::open(&path) }.expect("open");
+        write(&path, &new).expect("rewrite");
+        // SAFETY: `write` made this file. Nothing modifies it.
+        let after: Mapped<CardDb> = unsafe { Mapped::open(&path) }.expect("reopen");
+        assert!(before.root() == &old, "rewrote open archive");
+        assert!(after.root() == &new, "where did the rewrite go");
+
+        drop((before, after));
         std::fs::remove_file(&path).expect("cleanup");
     }
 
