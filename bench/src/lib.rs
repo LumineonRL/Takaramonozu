@@ -343,7 +343,7 @@ where
 {
     // SAFETY: rkyv built here
     let mapped = unsafe { Mapped::open(path) };
-    mapped.map_err(|e| format!("{}: {e}; run `cargo run -p preprocess`", path.display()).into())
+    mapped.map_err(|e| format!("{}: {e}", path.display()).into())
 }
 
 fn owned<T>(path: &Path) -> Result<T, Failed>

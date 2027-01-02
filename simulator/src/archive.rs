@@ -5,7 +5,7 @@
 //!
 //! There's some custom logic here that adds a header before the body rkyv wrote.
 //! The header serves as a guard against files left over from a build whose
-//! layout has changed.
+//! layout or data has changed.
 
 // Huge thanks to The Rustonomicon's section on PhantomData for this module.
 // I never would have pieced this + rkyv's documentation together otherwise.
@@ -28,15 +28,18 @@ use rkyv::{Archive, Serialize};
 /// Also the alignment of the body, which is what `AlignedVec` gives.
 const HEADER: usize = 16;
 
-/// One "kind" of rkyv format. For example, Cards and songs get their own file, their own magic and
-/// their own version, since their layouts are independent.
+/// For some context, each file in `data/` used to have a hard-coded version number that needed to be bumped in the correct
+/// location of the codebase everytime their was a data or layout change. But NO MORE! Now there's a hash of each file in `data/`,
+/// their loaders and their archived types (see `build.rs`).
+pub const VERSION: u32 = match u32::from_str_radix(env!("ARCHIVE_VERSION"), 10) {
+    Ok(version) => version,
+    Err(_) => panic!("`build.rs` should produce u32"),
+};
+
+/// One "kind" of rkyv format. For example, Cards and songs get their own file and their own magic.
+/// They used to all have their own `VERSION` but now they share it yay.
 pub trait Kind {
     const MAGIC: [u8; 8];
-    /// TODO: Kind of brittle but this reads a manually-bumped version number.
-    /// Used for `card.json`, `accessory.json`, `sis.json`, `songs.json`.
-    /// Each one has an corresponding database and the VERSION would be
-    /// incremented when (if) the data itself changes.
-    const VERSION: u32;
 }
 
 /// The conversion to little endian (big endian also would've worked) was done to keep the header size the
@@ -47,7 +50,7 @@ where
 {
     let mut h = [0; HEADER];
     h[..8].copy_from_slice(&T::MAGIC);
-    h[8..12].copy_from_slice(&T::VERSION.to_le_bytes());
+    h[8..12].copy_from_slice(&VERSION.to_le_bytes());
     h[12..].copy_from_slice(&body.to_le_bytes());
     h
 }
@@ -92,7 +95,7 @@ where
     if ok {
         Ok(())
     } else {
-        let why = "bad rkyv";
+        let why = "bad rkyv, try `cargo run -p preprocess`";
         Err(io::Error::new(io::ErrorKind::InvalidData, why))
     }
 }
@@ -243,6 +246,13 @@ macro_rules! portable {
 
 const _: () = assert!(cfg!(target_endian = "little"), "the archive is host-endian");
 const _: () = assert!(size_of::<usize>() >= 4, "arena rows need a 32-bit usize");
+
+// rkyv has features that let you change the endianness or relative-pointer width and theoretically if some other crate came
+// along there's nothing to stop it from doing just that without this project being aware (I have no idea how that would happen given how this
+// project is setup though).
+// Anyway all these fancy looking lines do is ensure endianness and relative-pointer width are what this project expects them to be.
+const _: fn(rkyv::Archived<u32>) -> rkyv::rend::u32_le = |n| n;
+const _: () = assert!(size_of::<rkyv::vec::ArchivedVec<u8>>() == 8, "rkyv pointers aren't 32-bit");
 
 /// For 64-bit builds aka not wasm why else would you be on 32 bits
 #[cfg(target_pointer_width = "64")]
@@ -432,41 +442,41 @@ mod tests {
     }
 
     #[test]
-    fn check_a_bad_version_is_rejected() {
-        rejected("wrong-version", |b| b[8] ^= 1); // what a layout change moves
+    fn check_reject_bad_version() {
+        rejected("wrong-version", |b| b[8] ^= 1); 
     }
 
     #[test]
-    fn check_a_bad_magic_is_rejected() {
+    fn check_reject_bad_magic() {
         rejected("foreign-kind", |b| b[0] ^= 1);
     }
 
     #[test]
-    fn check_a_file_shorter_than_the_header_is_rejected() {
+    fn check_reject_file_shorter_than_header() {
         rejected("stub", |b| b.truncate(8));
     }
 
     #[test]
-    fn check_a_headerless_body_is_rejected() {
+    fn check_reject_headerless_body() {
         rejected("no-body", |b| b.truncate(HEADER));
     }
 
     #[test]
-    fn check_the_kinds_do_not_share_a_magic() {
+    fn check_magic_isnt_shared() {
         let mut magics = [CardDb::MAGIC, AccessoryDb::MAGIC, SisDb::MAGIC, SongDb::MAGIC];
         magics.sort_unstable();
-        assert!(magics.windows(2).all(|w| w[0] != w[1]), "two kinds share a magic");
+        assert!(magics.windows(2).all(|w| w[0] != w[1]), "two kinds one magic");
     }
 
     #[test]
-    fn check_one_kind_does_not_open_as_another() {
+    fn check_one_kind_doesnt_open_as_another() {
         let path = path::<SisDb>("cross-kind");
         write(&path, &sis()).expect("write");
 
         // SAFETY: Test owns path.
         match unsafe { Mapped::<AccessoryDb>::open(&path) } {
             Err(e) => assert_eq!(e.kind(), io::ErrorKind::InvalidData),
-            Ok(_) => panic!("`open` accepted a SIS archive as an accessory one"),
+            Ok(_) => panic!("`open` stupidly accepted a SIS archive as an accessory archive"),
         }
         std::fs::remove_file(&path).expect("cleanup");
     }

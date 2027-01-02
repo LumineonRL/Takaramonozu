@@ -9,7 +9,7 @@
 
 use serde::Serialize;
 use simulator::accessory::AccessoryDb;
-use simulator::archive::Kind;
+use simulator::archive;
 use simulator::card::CardDb;
 use simulator::scalar::Roster;
 use simulator::sis::SisDb;
@@ -58,7 +58,7 @@ pub fn cards(db: &CardDb) -> CardIndex<'_> {
             }
         })
         .collect();
-    CardIndex { version: CardDb::VERSION, cards }
+    CardIndex { version: archive::VERSION, cards }
 }
 
 #[derive(Serialize)]
@@ -90,7 +90,7 @@ pub fn accessories<'a>(db: &'a AccessoryDb, roster: &'a Roster) -> AccessoryInde
             character: meta.character.map(|c| roster.name(roster.base(c)).expect("names")),
         })
         .collect();
-    AccessoryIndex { version: AccessoryDb::VERSION, accessories }
+    AccessoryIndex { version: archive::VERSION, accessories }
 }
 
 #[derive(Serialize)]
@@ -122,7 +122,7 @@ pub fn sis(db: &SisDb) -> SisIndex<'_> {
             slots: skill.slots,
         })
         .collect();
-    SisIndex { version: SisDb::VERSION, sis }
+    SisIndex { version: archive::VERSION, sis }
 }
 
 #[cfg(test)]
@@ -140,7 +140,7 @@ mod tests {
     fn check_rows() {
         let db = crate::cards(data()).unwrap_or_else(|e| panic!("corpus is valid: {e}"));
         let index = cards(&db);
-        assert_eq!(index.version, CardDb::VERSION);
+        assert_eq!(index.version, archive::VERSION);
         assert_eq!(index.cards.len(), 3828);
 
         let mut raw = raw::parse(&std::fs::read(data().join("cards.json")).expect("data file"))
@@ -165,7 +165,7 @@ mod tests {
         let db =
             crate::accessories(data(), &cards).unwrap_or_else(|e| panic!("corpus is valid: {e}"));
         let index = accessories(&db, &cards.roster);
-        assert_eq!(index.version, AccessoryDb::VERSION);
+        assert_eq!(index.version, archive::VERSION);
         assert_eq!(index.accessories.len(), 549);
 
         let raw: std::collections::BTreeMap<u16, serde_json::Value> = serde_json::from_slice(
@@ -187,7 +187,7 @@ mod tests {
         let db =
             crate::sis(data(), &cards.roster).unwrap_or_else(|e| panic!("corpus is valid: {e}"));
         let index = sis(&db);
-        assert_eq!(index.version, SisDb::VERSION);
+        assert_eq!(index.version, archive::VERSION);
         let mut raw = raw::parse_sis(&std::fs::read(data().join("sis.json")).expect("data file"))
             .expect("schema");
         raw.sort_unstable_by_key(|s| s.id);

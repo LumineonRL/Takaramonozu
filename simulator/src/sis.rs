@@ -105,7 +105,6 @@ pub struct SisDb {
 
 impl Kind for SisDb {
     const MAGIC: [u8; 8] = *b"LLSIFSDB";
-    const VERSION: u32 = 5;
 }
 
 impl SisDb {
